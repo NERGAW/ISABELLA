@@ -205,7 +205,6 @@ class ApplicationRuntime(IsabellaRuntime):
         self.device_security = None
         self.sessions = None
         self.notifications = None
-        self.home = None
         self.control_center = None
         self.control_center_controller = None
         self._register_application_services()
@@ -222,15 +221,9 @@ class ApplicationRuntime(IsabellaRuntime):
         self.register(Service("Memory", ("Intelligence",), start_hook=lambda: bool(self.brain.memory), health_hook=self._health_memory))
         self.register(Service("Context", ("Memory",), start_hook=lambda: bool(self.brain.context), health_hook=self._health_context))
         self.register(Service("Modes", ("Context", "Security"), start_hook=lambda: bool(self.brain and self.brain.modes), health_hook=lambda: bool(self.brain and self.brain.modes)))
-        self.register(Service("Agents", ("Modes", "Skills", "Security"), start_hook=lambda: bool(self.brain and self.brain.orchestrator), health_hook=lambda: bool(self.brain and self.brain.orchestrator)))
-        self.register(Service("Knowledge", ("Memory", "Context", "Skills"), start_hook=lambda: bool(self.brain and self.brain.knowledge), health_hook=lambda: bool(self.brain and self.brain.knowledge and self.brain.knowledge.storage.health_check())))
-        self.register(Service("Digital Twin", ("Knowledge", "Context", "Event Bus"), start_hook=lambda: bool(self.brain and self.brain.digital_twin.start()), stop_hook=lambda: self.brain.digital_twin.shutdown() if self.brain and self.brain.digital_twin else True, health_hook=lambda: bool(self.brain and self.brain.digital_twin)))
         self.register(Service("Skills", ("Security",), start_hook=lambda: bool(self.brain.registry), health_hook=lambda: bool(self.brain and self.brain.registry and self.brain.registry.list())))
-        self.register(Service("Skill Forge", ("Skills", "Security"), start_hook=self._start_skillforge, stop_hook=self._stop_skillforge, health_hook=self._health_skillforge))
-        self.register(Service("Automations", ("Skills", "Security", "Event Bus"), start_hook=self._start_automations, stop_hook=self._stop_automations, health_hook=self._health_automations))
-        self.register(Service("Scheduler", ("Automations", "Skills", "Security", "Event Bus"), start_hook=self._start_scheduler, stop_hook=self._stop_scheduler, health_hook=self._health_scheduler))
+        self.register(Service("Scheduler", ("Skills", "Security", "Event Bus"), start_hook=self._start_scheduler, stop_hook=self._stop_scheduler, health_hook=self._health_scheduler))
         self.register(Service("API", ("Intelligence", "Skills", "Security", "Event Bus"), start_hook=self._start_api, stop_hook=self._stop_api, health_hook=self._health_api))
-        self.register(Service("MCP", ("Skills", "Security"), start_hook=self._start_mcp, stop_hook=self._stop_mcp, health_hook=self._health_mcp))
         self.register(Service("Research", ("Intelligence",), start_hook=self._start_research, stop_hook=self._stop_research, health_hook=self._health_research))
         self.register(Service("Vision", ("Context",), start_hook=lambda: bool(self.brain.vision), health_hook=self._health_vision))
         self.register(Service("Diagnostics", ("Intelligence", "Security", "Memory"), start_hook=self._start_diagnostics, stop_hook=self._stop_diagnostics, health_hook=self._health_diagnostics))
@@ -243,7 +236,6 @@ class ApplicationRuntime(IsabellaRuntime):
         self.register(Service("Voice Output", ("Core",), start_hook=self._start_tts, stop_hook=self._stop_tts, health_hook=self._health_tts))
         self.register(Service("Nodes", ("Core", "Intelligence", "Context", "Vision"), start_hook=self._start_nodes, stop_hook=self._stop_nodes, health_hook=self._health_nodes))
         self.register(Service("Transport", ("Nodes", "Skills", "Security", "Event Bus"), start_hook=self._start_transport, stop_hook=self._stop_transport, health_hook=self._health_transport))
-        self.register(Service("Home", ("Nodes", "Skills", "Security", "Event Bus", "Context"), start_hook=self._start_home, stop_hook=self._stop_home, health_hook=self._health_home))
 
     def _start_core(self):
         from Isabella.Core.app import IsabellaApp
@@ -312,33 +304,6 @@ class ApplicationRuntime(IsabellaRuntime):
         )
         return ServiceState.ONLINE if ready else ServiceState.DEGRADED
 
-    def _start_mcp(self):
-        return bool(self.brain and self.brain.mcp and self.brain.mcp.start())
-
-    def _start_skillforge(self):
-        return bool(self.brain and self.brain.skillforge and self.brain.skillforge.start())
-
-    def _stop_skillforge(self):
-        return self.brain.skillforge.shutdown() if self.brain and self.brain.skillforge else True
-
-    def _health_skillforge(self):
-        if not self.brain or not self.brain.skillforge:
-            return ServiceState.ERROR
-        details = self.brain.skillforge.diagnostics()
-        return ServiceState.DEGRADED if details["failed_validation"] else ServiceState.ONLINE
-
-    def _start_automations(self):
-        return bool(self.brain and self.brain.automations and self.brain.automations.start())
-
-    def _stop_automations(self):
-        return self.brain.automations.shutdown() if self.brain and self.brain.automations else True
-
-    def _health_automations(self):
-        if not self.brain or not self.brain.automations:
-            return ServiceState.ERROR
-        details = self.brain.automations.diagnostics()
-        return ServiceState.ONLINE if details["storage_accessible"] else ServiceState.ERROR
-
     def _start_scheduler(self):
         if not self.brain or not self.brain.scheduler:
             return False
@@ -373,15 +338,6 @@ class ApplicationRuntime(IsabellaRuntime):
             return ServiceState.ERROR
         status = self.api.health_check()["status"]
         return ServiceState.ONLINE if status == "ONLINE" else ServiceState.DEGRADED if status == "DISABLED" else ServiceState.ERROR
-
-    def _stop_mcp(self):
-        return self.brain.mcp.shutdown() if self.brain and self.brain.mcp else True
-
-    def _health_mcp(self):
-        if not self.brain or not self.brain.mcp:
-            return ServiceState.ERROR
-        details = self.brain.mcp.health_check()
-        return ServiceState.DEGRADED if details["unhealthy_servers"] else ServiceState.ONLINE
 
     def _start_research(self):
         return bool(self.brain and self.brain.research)
@@ -561,34 +517,6 @@ class ApplicationRuntime(IsabellaRuntime):
             return ServiceState.ERROR
         status = self.transport.diagnostics()["status"]
         return ServiceState.ONLINE if status == "ONLINE" else ServiceState.DEGRADED if not self.transport.enabled else ServiceState.ERROR
-
-    def _start_home(self):
-        from Isabella.Home import HomeManager
-        from Isabella.Skills import create_home_skills
-        self.home = HomeManager.from_config(event_bus=self.event_bus, context=self.brain.context, controller=self.controller)
-        self.brain.home = self.home
-        self.nodes.register_local_home_gateway(self.home.config["gateway_node_id"])
-        if self.brain.digital_twin:
-            self.brain.digital_twin.sync_home(self.home)
-        for definition in create_home_skills(self.home):
-            if self.brain.registry.get(definition.id) is None:
-                self.brain.registry.register(definition)
-        return self.home.start()
-
-    def _stop_home(self):
-        if not self.home: return True
-        stopped = self.home.shutdown()
-        gateway_id = self.home.config["gateway_node_id"]
-        if self.nodes and self.nodes.get(gateway_id): self.nodes.unregister(gateway_id)
-        if self.brain: self.brain.home = None
-        self.home = None
-        return stopped
-
-    def _health_home(self):
-        if not self.home: return ServiceState.ERROR
-        details = self.home.health_check()
-        if details["gateway"] != "ONLINE": return ServiceState.ERROR
-        return ServiceState.DEGRADED if details["broker"] == "OFFLINE" else ServiceState.ONLINE
 
     def start(self) -> bool:
         success = super().start()

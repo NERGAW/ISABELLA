@@ -80,7 +80,7 @@ O texto de uma página não pode:
 - alterar Security Policy ou permissões;
 - mudar prompts do sistema;
 - confirmar ações;
-- chamar Skills, MCP ou ferramentas;
+- chamar Skills ou ferramentas;
 - solicitar segredos.
 
 Somente o código local escolhe provider, ferramentas e políticas.

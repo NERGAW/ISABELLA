@@ -53,7 +53,7 @@ class ModeManager:
     @staticmethod
     def normalize(value: str) -> str:
         text = unicodedata.normalize("NFKD", str(value).strip()).encode("ascii", "ignore").decode().upper()
-        aliases = {"ENGENHARIA": "ENGINEERING", "PRIVACIDADE": "PRIVACY", "CASA": "HOME", "MOVEL": "MOBILE", "PADRAO": "NORMAL"}
+        aliases = {"ENGENHARIA": "ENGINEERING", "PRIVACIDADE": "PRIVACY", "MOVEL": "MOBILE", "PADRAO": "NORMAL"}
         return aliases.get(text, text)
 
     def validate_mode(self, mode_id: str) -> str:

@@ -1,7 +1,7 @@
 # Scheduler
 
 O Scheduler gerencia tarefas temporais persistentes e executa somente Skills
-registradas. Ele reutiliza o Runtime, Event Bus, Automations e Security; não cria
+registradas. Ele reutiliza o Runtime, Event Bus e Security; não cria
 um executor paralelo nem aceita código, shell, cron arbitrário ou APIs externas.
 
 ## Tipos e timezone
@@ -20,7 +20,7 @@ como UTC ou horário local.
 
 ## Persistência e lifecycle
 
-As tarefas ficam em `data/scheduler.db`, separadas da Memory e das Automations.
+As tarefas ficam em `data/scheduler.db`, separadas da Memory.
 No startup, tarefas pendentes são carregadas e a próxima execução é recalculada.
 Um único worker dorme até a próxima deadline, com despertar quando uma tarefa é
 criada, pausada ou cancelada. Não há busy loop e a precisão pretendida é de
@@ -76,8 +76,6 @@ Core para falar o texto quando Voice Output estiver disponível.
 
 Eventos publicados: `scheduler.task_created`, `task_due`, `task_started`,
 `task_completed`, `task_failed`, `task_cancelled` e `scheduler.reminder`.
-`scheduler.task_due` pode acionar regras do Automations Engine pela assinatura já
-existente do Event Bus.
 
 ## Skills e diagnóstico
 

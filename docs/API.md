@@ -103,5 +103,5 @@ erros e falhas de autenticação sem revelar credenciais.
 ## Fora do escopo
 
 Não há exposição à internet, abertura de firewall, arquivos locais, execução de
-código, aplicativo Android, WebSocket ou API externa nesta fase.
+código ou API externa. O app Android usa o WebSocket de `docs/TRANSPORT.md`, não esta API.
 

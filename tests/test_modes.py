@@ -25,7 +25,7 @@ def manager():
     return ModeManager(load_modes_config(), event_bus=Bus(), context=Context())
 
 
-@pytest.mark.parametrize("mode", ["NORMAL", "ENGINEERING", "PRIVACY", "OFFLINE", "HOME", "MOBILE"])
+@pytest.mark.parametrize("mode", ["NORMAL", "ENGINEERING", "PRIVACY", "OFFLINE", "MOBILE"])
 def test_all_initial_modes(manager, mode):
     selected = manager.set_mode(mode)
     assert selected.id == mode
@@ -44,7 +44,6 @@ def test_privacy_offline_and_mobile_policy(manager):
     manager.set_mode("PRIVACY")
     policy = manager.apply_policy()
     assert not policy.research_allowed and policy.network_policy == "local_only"
-    assert not policy.allows_skill("mcp.github.create_issue")
     manager.set_mode("OFFLINE")
     assert not manager.apply_policy().research_allowed
     manager.set_mode("NORMAL")

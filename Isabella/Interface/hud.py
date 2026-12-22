@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
@@ -19,6 +19,7 @@ from .models import MessageRole, SUBSYSTEMS, UIMessage
 STYLE = """
 QMainWindow, QWidget { background:#0d1117; color:#e6edf3; font:10pt "Segoe UI"; }
 QFrame#panel { background:#161b22; border:1px solid #30363d; border-radius:12px; }
+QLabel { background:transparent; }
 QLabel#title { font-size:19pt; font-weight:650; color:#f0f6fc; }
 QLabel#muted { color:#8b949e; }
 QLabel[kind="ok"] { color:#3fb950; } QLabel[kind="busy"] { color:#d29922; }
@@ -90,6 +91,7 @@ class IsabellaHUD(QMainWindow):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.history = QListWidget()
         self.history.setSpacing(4)
+        self.history.viewport().installEventFilter(self)
         splitter.addWidget(self.history)
         side = QFrame(objectName="panel")
         side.setMinimumWidth(180)
@@ -170,10 +172,26 @@ class IsabellaHUD(QMainWindow):
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         item = QListWidgetItem()
-        item.setSizeHint(label.sizeHint())
         self.history.addItem(item)
         self.history.setItemWidget(item, label)
+        self._fit_message(item)
         self.history.scrollToBottom()
+
+    def _fit_message(self, item: QListWidgetItem) -> None:
+        """Reserve the height the wrapped text needs at the current width."""
+        label = self.history.itemWidget(item)
+        if label is None:
+            return
+        width = max(120, self.history.viewport().width() - 2 * self.history.spacing())
+        label.ensurePolished()
+        # 6 px covers the 3 px item padding declared in STYLE, above and below.
+        item.setSizeHint(QSize(width, label.heightForWidth(width - 6) + 6))
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if watched is self.history.viewport() and event.type() == QEvent.Type.Resize:
+            for row in range(self.history.count()):
+                self._fit_message(self.history.item(row))
+        return super().eventFilter(watched, event)
 
     def set_state(self, state: str) -> None:
         self.state_label.setText(state)

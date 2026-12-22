@@ -33,15 +33,10 @@ class ControlCenterWindow(QMainWindow):
         self.security = TablePanel(); self.tabs.addTab(self.security, "Security")
         self.memory = TablePanel(); self.tabs.addTab(self._memory_tab(), "Memory")
         self.events = TablePanel(); self.tabs.addTab(self.events, "Event Bus")
-        self.agents = TablePanel(); self.tabs.addTab(self.agents, "Agents")
-        self.knowledge = TablePanel(); self.tabs.addTab(self.knowledge, "Knowledge")
-        self.digital_twins = TablePanel(); self.tabs.addTab(self.digital_twins, "Digital Twin")
-        self.automations = TablePanel(); self.tabs.addTab(self._automation_tab(), "Automations")
         self.scheduler = TablePanel(); self.tabs.addTab(self._scheduler_tab(), "Scheduler")
         self.nodes = TablePanel(); self.tabs.addTab(self.nodes, "Nodes")
-        self.home = TablePanel(); self.tabs.addTab(self.home, "Home")
         self.logs = LogsPanel(controller); self.tabs.addTab(self.logs, "Logs")
-        self.services = QComboBox(); self.services.addItems(["API", "MCP", "Nodes", "Transport", "Home", "Voice Input", "Voice Output"])
+        self.services = QComboBox(); self.services.addItems(["API", "Nodes", "Transport", "Voice Input", "Voice Output"])
         restart = QPushButton("Reiniciar serviço selecionado"); restart.clicked.connect(self._restart)
         footer = QHBoxLayout(); footer.addWidget(self.services); footer.addWidget(restart); footer.addStretch()
         layout.addLayout(footer)
@@ -56,12 +51,6 @@ class ControlCenterWindow(QMainWindow):
         delete = QPushButton("Excluir selecionada"); delete.clicked.connect(self._delete_memory)
         controls.addWidget(self.memory_search); controls.addWidget(search); controls.addWidget(delete)
         layout.addLayout(controls); layout.addWidget(self.memory); return box
-
-    def _automation_tab(self):
-        box = QWidget(); layout = QVBoxLayout(box); controls = QHBoxLayout()
-        for label, enabled in (("Ativar", True), ("Desativar", False)):
-            button = QPushButton(label); button.clicked.connect(lambda _=False, value=enabled: self._automation(value)); controls.addWidget(button)
-        layout.addLayout(controls); layout.addWidget(self.automations); return box
 
     def _scheduler_tab(self):
         box = QWidget(); layout = QVBoxLayout(box); button = QPushButton("Cancelar selecionada")
@@ -82,9 +71,6 @@ class ControlCenterWindow(QMainWindow):
     def _delete_memory(self):
         key = self._selected(self.memory, "key")
         if key: self._guard(lambda: self.controller.delete_memory(key, self._selected(self.memory, "type")))
-    def _automation(self, enabled):
-        item = self._selected(self.automations, "id")
-        if item: self._guard(lambda: self.controller.set_automation_enabled(item, enabled))
     def _cancel_task(self):
         item = self._selected(self.scheduler, "id")
         if item: self._guard(lambda: self.controller.cancel_task(item))
@@ -101,12 +87,8 @@ class ControlCenterWindow(QMainWindow):
         self.overview.update_data(snapshot.overview, snapshot.metrics)
         self.intelligence.update_rows([snapshot.intelligence]); self.skills.update_rows(snapshot.skills)
         self.security.update_rows([snapshot.security]); self.memory.update_rows(snapshot.memory)
-        self.events.update_rows(snapshot.events); self.automations.update_rows(snapshot.automations)
-        self.agents.update_rows(snapshot.agents)
-        self.knowledge.update_rows(snapshot.knowledge)
-        self.digital_twins.update_rows(snapshot.digital_twins)
+        self.events.update_rows(snapshot.events)
         self.scheduler.update_rows(snapshot.scheduler); self.nodes.update_rows(snapshot.nodes)
-        self.home.update_rows([snapshot.home])
 
     def closeEvent(self, event):  # noqa: N802
         self.controller.shutdown(); event.accept()

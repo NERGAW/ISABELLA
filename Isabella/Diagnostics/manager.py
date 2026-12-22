@@ -78,9 +78,6 @@ class DiagnosticsManager:
         summary = self._summary(statuses)
         self.check_latencies_ms.append((perf_counter() - started) * 1000)
         report = DiagnosticsReport(statuses, metrics, summary, detailed)
-        twin = getattr(self.brain, "digital_twin", None)
-        if twin:
-            twin.consume_diagnostics(report)
         return report
 
     def _check_subsystem(self, subsystem: Subsystem, expensive: bool):
@@ -169,33 +166,12 @@ class DiagnosticsManager:
                     return HealthStatus.OFFLINE, {"policy_loaded": False}
                 security.expire_pending()
                 return HealthStatus.ONLINE, {"policy_loaded": True, "pending_confirmations": security.pending_count, "expired_confirmations": security.expired_count}
-            if subsystem is Subsystem.MCP:
-                mcp = getattr(brain, "mcp", None)
-                if mcp is None:
-                    return HealthStatus.OFFLINE, {"enabled": False, "connected_servers": 0, "available_tools": 0, "recent_failures": 0}
-                details = mcp.health_check()
-                status = HealthStatus.DEGRADED if details.get("unhealthy_servers") or details.get("recent_failures") else HealthStatus.ONLINE
-                return status, details
             if subsystem is Subsystem.RESEARCH:
                 research = getattr(brain, "research", None)
                 if research is None:
                     return HealthStatus.OFFLINE, {"enabled": False}
                 details = research.health_check()
                 status = HealthStatus.ONLINE if details.get("provider_configured") else HealthStatus.DEGRADED
-                return status, details
-            if subsystem is Subsystem.SKILL_FORGE:
-                forge = getattr(brain, "skillforge", None)
-                if forge is None:
-                    return HealthStatus.UNKNOWN, {"enabled": False, "bound": False}
-                details = forge.diagnostics()
-                status = HealthStatus.DEGRADED if details.get("failed_validation") else HealthStatus.ONLINE
-                return status, details
-            if subsystem is Subsystem.AUTOMATIONS:
-                automations = getattr(brain, "automations", None)
-                if automations is None:
-                    return HealthStatus.UNKNOWN, {"enabled": False, "bound": False}
-                details = automations.diagnostics()
-                status = HealthStatus.ONLINE if details.get("storage_accessible") else HealthStatus.ERROR
                 return status, details
             if subsystem is Subsystem.SCHEDULER:
                 scheduler = getattr(brain, "scheduler", None)
@@ -225,29 +201,6 @@ class DiagnosticsManager:
                 details = transport.diagnostics()
                 status = HealthStatus.ONLINE if details.get("status") == "ONLINE" else HealthStatus.DEGRADED if not details.get("enabled") else HealthStatus.ERROR
                 return status, details
-            if subsystem is Subsystem.HOME:
-                home = getattr(brain, "home", None) or getattr(self.runtime, "home", None)
-                if home is None: return HealthStatus.UNKNOWN, {"enabled": False, "bound": False}
-                details = home.health_check()
-                status = HealthStatus.ERROR if details.get("gateway") != "ONLINE" else HealthStatus.DEGRADED if details.get("broker") == "OFFLINE" or details.get("telemetry_errors") else HealthStatus.ONLINE
-                return status, details
-            if subsystem is Subsystem.AGENTS:
-                orchestrator = getattr(brain, "orchestrator", None)
-                if orchestrator is None:
-                    return HealthStatus.UNKNOWN, {"registered": 0, "bound": False}
-                details = orchestrator.diagnostics()
-                details["registered"] = len(orchestrator.registry.list())
-                status = HealthStatus.DEGRADED if sum(details["failures"].values()) else HealthStatus.ONLINE
-                return status, details
-            if subsystem is Subsystem.KNOWLEDGE:
-                graph = getattr(brain, "knowledge", None)
-                if graph is None: return HealthStatus.UNKNOWN, {"bound": False}
-                details = graph.diagnostics()
-                return (HealthStatus.ONLINE if details["database_accessible"] else HealthStatus.ERROR), details
-            if subsystem is Subsystem.DIGITAL_TWIN:
-                twin = getattr(brain, "digital_twin", None)
-                if twin is None: return HealthStatus.UNKNOWN, {"bound": False}
-                return HealthStatus.ONLINE, twin.diagnostics()
             return HealthStatus.UNKNOWN, {}
 
         result = health(subsystem, probe)

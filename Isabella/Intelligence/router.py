@@ -10,11 +10,31 @@ from .models import Intent, SkillRequest
 
 
 LOGGER = logging.getLogger("ROUTER")
-ACTION_WORDS = (
-    "abra", "abre", "abrir", "inicie", "iniciar", "entrar", "usar", "assistir",
-    "feche", "fechar", "tire", "capture", "captura", "volume", "deslig", "reinici", "suspend", "diagnost",
-    "modo",
+# Only an order may trigger an action. A question that merely mentions "volume",
+# "desligar" or "GitHub" is a conversation.
+ADDRESS = r"(?:(?:ei|oi|ola|hey|ok)\s+)?(?:isabel+[ae]|izabel+[ae])\b[\s,.:!-]*"
+POLITE = (
+    r"(?:(?:por favor|por gentileza|agora|entao|ja|voce|pode|poderia|consegue|preciso|quero|queria|gostaria de|"
+    r"vamos|me|que voce)\b[\s,]*)*"
 )
+LEAD = re.compile(rf"^(?:{ADDRESS})?{POLITE}")
+QUESTION = re.compile(
+    r"^(?:como|o que|que|qual|quais|quem|quando|quanto|quantos|quantas|onde|aonde|por que|porque|pra que|para que|"
+    r"explique|explica|conte|conta|fale|fala|defina|descreva|resuma|diga|ensine|ensina|ajude|ajuda)\b"
+)
+COMMAND = re.compile(
+    r"^(?:abra|abre|abrir|inicie|inicia|iniciar|feche|fecha|fechar|encerre|encerrar|entre n[oa]|entrar n[oa]|"
+    r"tire|tira|tirar|capture|capturar|captura|screenshot|"
+    r"deslig(?:ue|a|ar)|reinici(?:e|a|ar)|suspend(?:a|e|er)|diagnosticos?|diagnostique|"
+    r"(?:(?:ative|ativar|mude para|entre em) (?:o )?)?modo (?:normal|engenharia|engineering|privacidade|privacy|offline|movel|mobile))\b"
+)
+VOLUME_COMMAND = re.compile(
+    r"^(?:(?:aumente|aumenta|aumentar|suba|sobe|diminua|diminui|diminuir|abaixe|abaixa|baixe|baixa|ajuste|ajustar|"
+    r"coloque|coloca|deixe|deixa|mude|muda|ponha|defina|definir)\b.*\bvolume\b|volume\s+(?:em |para |a |na )?(?:\d|metade))"
+)
+RUN_DIAGNOSTICS = re.compile(r"^(?:faca|faz|fazer|execute|executar|rode|rodar|mostre|mostrar)\b.*\bdiagnost")
+KNOWN_TARGETS = ("discord", "youtube", "github", "steam", "whatsapp", "vscode", "vs code", "chrome", "editor de codigo")
+OPEN_KNOWN = re.compile(r"^(?:usar|use|assistir|ver|acessar|acesse)\b")
 RESEARCH_PATTERNS = (
     r"\bpesquis\w*\b", r"\bbusque\b", r"\bprocure\b", r"\bconsulte\b",
     r"\bhoje\b", r"\batual(?:mente)?\b", r"\bultim[oa]s?\b", r"\bnoticias?\b",
@@ -38,13 +58,13 @@ class Router:
             intent = Intent.VISION
             latency = (perf_counter() - started) * 1000
             self.latencies_ms.append(latency)
-            LOGGER.info("input=%r intent=%s latency_ms=%.3f", text, intent.value, latency)
+            LOGGER.info("input_chars=%d intent=%s latency_ms=%.3f", len(text), intent.value, latency)
             return intent
         if any(re.search(pattern, normalized) for pattern in RESEARCH_PATTERNS):
             intent = Intent.RESEARCH
             latency = (perf_counter() - started) * 1000
             self.latencies_ms.append(latency)
-            LOGGER.info("input=%r intent=%s latency_ms=%.3f", text, intent.value, latency)
+            LOGGER.info("input_chars=%d intent=%s latency_ms=%.3f", len(text), intent.value, latency)
             return intent
         clauses = [part.strip() for part in re.split(r"\b(?:e depois|depois|e entao|e)\b|,", normalized) if part.strip()]
         action_clauses = sum(self._is_action(clause) for clause in clauses)
@@ -56,18 +76,27 @@ class Router:
             intent = Intent.CONVERSATION
         latency = (perf_counter() - started) * 1000
         self.latencies_ms.append(latency)
-        LOGGER.info("input=%r intent=%s latency_ms=%.3f", text, intent.value, latency)
+        LOGGER.info("input_chars=%d intent=%s latency_ms=%.3f", len(text), intent.value, latency)
         return intent
 
     @staticmethod
     def _is_action(text: str) -> bool:
-        return text.startswith(("http://", "https://")) or any(word in text for word in ACTION_WORDS) or any(
-            target in text for target in ("discord", "youtube", "github", "editor de codigo")
+        """Accept only orders: the sentence must start with a command verb."""
+        order = LEAD.sub("", text, count=1).strip()
+        if order.startswith(("http://", "https://")):
+            return True
+        if QUESTION.match(order) and not VOLUME_COMMAND.match(order):
+            return False
+        if order.strip(" .!") in KNOWN_TARGETS:
+            return True
+        return bool(
+            COMMAND.match(order) or VOLUME_COMMAND.match(order) or RUN_DIAGNOSTICS.match(order)
+            or (OPEN_KNOWN.match(order) and any(target in order for target in KNOWN_TARGETS))
         )
 
     def skill_request(self, text: str) -> SkillRequest:
         normalized = self.normalize_text(text)
-        mode_match = re.search(r"\bmodo\s+(normal|engenharia|engineering|privacidade|privacy|offline|casa|home|movel|mobile)\b", normalized)
+        mode_match = re.search(r"\bmodo\s+(normal|engenharia|engineering|privacidade|privacy|offline|movel|mobile)\b", normalized)
         if mode_match:
             return SkillRequest("system.set_mode", {"mode": mode_match.group(1)})
         if "diagnost" in normalized:

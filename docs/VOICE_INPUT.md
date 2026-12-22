@@ -5,7 +5,7 @@ Microfone → segmentação de fala → Faster Whisper → normalização → wa
           → comando sem wake word → Brain → Registry/Planner
 ```
 
-Esta fase implementa somente entrada. Não há TTS.
+Este documento cobre a entrada de voz. A saída está em `docs/VOICE_OUTPUT.md`.
 
 ## Configuração
 
@@ -21,7 +21,19 @@ python -m Isabella.Voice.audio --list-devices
 
 ## Wake word
 
-São aceitos somente `isabella` e `isabela`, opcionalmente precedidos por `ei`, no início da transcrição. Frases que apenas mencionam Isabella no meio não são encaminhadas ao Brain.
+São aceitos os nomes de `wake_word_aliases` (`isabella`, `isabela`, `isabelle`, `isabele`, `izabella` e `izabela`), opcionalmente precedidos por `ei`, `oi`, `olá`, `hey` ou `ok`, no início da transcrição. Frases que apenas mencionam Isabella no meio não são encaminhadas ao Brain.
+
+### Chamar só pelo nome
+
+Dizer apenas "Isabella" abre uma janela de `command_window_seconds` (8 s). A ISABELLA responde com `wake_acknowledgement` e aceita a próxima fala como comando, sem repetir o nome. O tempo da própria resposta não consome a janela.
+
+### Privacidade
+
+Fala sem a palavra de ativação é descartada: não vai para o Event Bus nem para o log. `debug_transcription` começa desligado; quando ligado, grava no log tudo o que o microfone transcreve.
+
+### Limite de duração
+
+`command_timeout_seconds` conta a partir da primeira palavra. O silêncio antes da fala não é descontado.
 
 ## Teste isolado
 
@@ -49,4 +61,4 @@ Falhas de microfone ou STT colocam Voice em `ERROR`, mas mantêm Core e CLI disp
 
 ## Limitações observadas
 
-No teste final com `base`, nove segmentos foram transcritos com média de 1.678 ms (mínimo 1.650 ms, máximo 1.790 ms). Cinco continham wake word reconhecida, dois comandos completos foram encaminhados e uma Skill foi concluída. A principal limitação atual é a segmentação de uma pausa entre “Isabela” e o restante da frase; em alguns casos eles chegam como utterances separadas. Isso deve ser refinado em uma fase posterior com calibração de energia e janela de continuação, sem flexibilizar excessivamente a wake word.
+No teste final com `base`, nove segmentos foram transcritos com média de 1.678 ms (mínimo 1.650 ms, máximo 1.790 ms). Cinco continham wake word reconhecida, dois comandos completos foram encaminhados e uma Skill foi concluída. Uma pausa entre “Isabela” e o restante da frase é tratada pela janela de comando.

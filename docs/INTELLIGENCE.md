@@ -15,7 +15,7 @@ O provider desta fase é o Ollama via API HTTP local. Modelo, URL, temperatura, 
 
 O Router usa regras e heurísticas rápidas para evitar chamadas extras ao modelo em pedidos evidentes. O Planner produz somente dados validados; não produz nem executa Python, shell ou ferramentas. Se o Ollama estiver indisponível, o Brain mantém a aplicação aberta e retorna uma mensagem controlada.
 
-Nomes reservados para Skills futuras:
+Principais Skills chamadas pelo Router:
 
 - `applications.open`
 - `applications.close`

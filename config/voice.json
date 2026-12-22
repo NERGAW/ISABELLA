@@ -4,8 +4,14 @@
   "wake_word": "isabella",
   "wake_word_aliases": [
     "isabella",
-    "isabela"
+    "isabela",
+    "isabelle",
+    "isabele",
+    "izabella",
+    "izabela"
   ],
+  "wake_acknowledgement": "Estou aqui, senhor. Em que posso ajudar?",
+  "command_window_seconds": 8,
   "model_size": "base",
   "device": "cpu",
   "compute_type": "int8",
@@ -15,7 +21,7 @@
   "command_timeout_seconds": 12,
   "speech_threshold": 0.015,
   "silence_duration_seconds": 1.2,
-  "debug_transcription": true,
+  "debug_transcription": false,
   "tts": {
     "enabled": true,
     "primary_provider": "edge",

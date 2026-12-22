@@ -64,7 +64,7 @@ rotina remota e é persistido como `DISCONNECTED` no shutdown.
 ## Trust e Security
 
 Um Node descoberto começa `UNTRUSTED`, mesmo que envie `TRUSTED` em seus dados.
-Pareamento não foi implementado. Nodes revogados não podem voltar online por
+O pareamento está em `docs/DEVICE_SECURITY.md`. Nodes revogados não podem voltar online por
 heartbeat e geram `node.revoked`.
 
 Trust nunca substitui autenticação nem o Security Policy Engine. Mesmo um Node
@@ -105,6 +105,5 @@ Skill SAFE.
 
 ## Roadmap futuro
 
-Pareamento, autenticação de dispositivo, transportes, Android e hardware exigem
-fases próprias e revisão de segurança. Não há reconhecimento facial nesta
-arquitetura.
+Falta uma tela no PC para abrir e aprovar o pareamento, além do acesso fora da rede
+local. Não há reconhecimento facial nesta arquitetura.

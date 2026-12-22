@@ -34,6 +34,8 @@ def list_input_devices() -> list[dict[str, Any]]:
 
 
 class AudioRecorder:
+    STALLED_STREAM_SECONDS = 3.0
+
     def __init__(self, config: dict[str, Any]) -> None:
         self.sample_rate = int(config["sample_rate"])
         self.device = self._resolve_device(config.get("input_device"))
@@ -84,7 +86,8 @@ class AudioRecorder:
         pre_roll: deque[np.ndarray] = deque(maxlen=3)
         speech_started = False
         last_speech = monotonic()
-        started = monotonic()
+        speech_started_at = 0.0
+        last_block = monotonic()
         try:
             with sd.InputStream(
                 device=self.device,
@@ -98,17 +101,23 @@ class AudioRecorder:
                 while (
                     not stop_event.is_set()
                     and not (pause_event and pause_event.is_set())
-                    and monotonic() - started < self.timeout
+                    # The limit counts from the first word, never from the silence before it.
+                    and not (speech_started and monotonic() - speech_started_at >= self.timeout)
                 ):
                     try:
                         block = blocks.get(timeout=0.2)
                     except Empty:
+                        if monotonic() - last_block >= self.STALLED_STREAM_SECONDS:
+                            LOGGER.warning("Microphone stream stalled; reopening")
+                            break
                         continue
+                    last_block = monotonic()
                     energy = float(np.sqrt(np.mean(np.square(block))))
                     if energy >= self.speech_threshold:
                         if not speech_started:
                             captured.extend(pre_roll)
                             speech_started = True
+                            speech_started_at = monotonic()
                             LOGGER.info("speech detected")
                         last_speech = monotonic()
                     if speech_started:

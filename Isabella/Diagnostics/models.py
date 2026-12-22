@@ -32,18 +32,11 @@ class Subsystem(str, Enum):
     VISION = "VISION"
     EVENT_BUS = "EVENT BUS"
     SECURITY = "SECURITY"
-    MCP = "MCP"
     RESEARCH = "RESEARCH"
-    SKILL_FORGE = "SKILL FORGE"
-    AUTOMATIONS = "AUTOMATIONS"
     SCHEDULER = "SCHEDULER"
     API = "API"
     NODES = "NODES"
     TRANSPORT = "TRANSPORT"
-    HOME = "HOME"
-    AGENTS = "AGENTS"
-    KNOWLEDGE = "KNOWLEDGE"
-    DIGITAL_TWIN = "DIGITAL TWIN"
 
 
 @dataclass(frozen=True)
