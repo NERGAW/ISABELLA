@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Iterable
 
-from .hand import Hand, Shape, read_shape
+from .hand import Hand, Limits, Shape, read_shape
 
 
 class HandPhase(str, Enum):
@@ -68,6 +68,7 @@ class GestureMachine:
         self.release_rollback = float(config["release_rollback_seconds"])
         self.travel = float(config["full_range_travel"])
         self.dead_zone = float(config["dead_zone"])
+        self.limits = Limits(*(float(config[name]) for name in ("straight_degrees", "folded_degrees", "together_gap")))
         self._read_value = read_value
         self._tracks = {"right": _Track(), "left": _Track()}
 
@@ -81,7 +82,7 @@ class GestureMachine:
         views: list[HandView] = []
         for side, track in self._tracks.items():
             hand = seen.get(side)
-            shape = read_shape(hand) if hand else Shape.NONE
+            shape = read_shape(hand, self.limits, track.phase is HandPhase.ADJUSTING) if hand else Shape.NONE
             outputs.extend(self._advance(side, track, hand, shape, now))
             if hand or track.phase is not HandPhase.IDLE:
                 views.append(self._view(side, track, shape, now))

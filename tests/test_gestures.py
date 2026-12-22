@@ -57,7 +57,12 @@ def test_open_hand_with_separated_fingers_is_not_the_flat_hand():
 
 
 def test_half_bent_fingers_mean_nothing():
-    assert read_shape(make_hand(bend=135)) is Shape.NONE
+    assert read_shape(make_hand(bend=128)) is Shape.NONE
+
+
+def test_a_hand_already_in_control_may_relax_a_little():
+    relaxed = make_hand(bend=125)
+    assert read_shape(relaxed) is Shape.NONE and read_shape(relaxed, held=True) is Shape.FLAT
 
 
 class Runner:

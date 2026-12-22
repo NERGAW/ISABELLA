@@ -2,11 +2,11 @@
 
 import os
 from pathlib import Path
+from time import perf_counter
 
 import pytest
 
-from Isabella.Gestures import load_gesture_config, read_shape
-from Isabella.Gestures.hand import FINGERS, _bend
+from Isabella.Gestures import Shape, load_gesture_config, measure, read_shape
 from Isabella.Gestures.tracker import HandTracker
 
 FOLDER = Path(os.environ.get("ISABELLA_HAND_MODEL", "missing"))
@@ -17,16 +17,28 @@ def detect(name):
     import cv2
     tracker = HandTracker(FOLDER / "hand_landmarker.task", load_gesture_config())
     try:
-        image = cv2.imread(str(FOLDER / name))
-        for step in range(3):
+        image = cv2.resize(cv2.imread(str(FOLDER / name)), (640, 480))
+        for step in range(8):
+            started = perf_counter()
             hands = tracker.detect(image, step / 15)
+            elapsed = (perf_counter() - started) * 1000
     finally:
         tracker.close()
     for hand in hands:
-        print(name, hand.side, read_shape(hand).value, {finger: round(_bend(hand.world, finger)) for finger in FINGERS})
+        bends, gap = measure(hand)
+        print(f"\n{name} {hand.side} {read_shape(hand).value} {[round(value) for value in bends.values()]} gap={gap:.2f} {elapsed:.0f} ms")
     return hands
 
 
-@pytest.mark.parametrize("name", ["pointing_up.jpg", "thumb_up.jpg", "victory.jpg", "fist.jpg", "right_hands.jpg", "left_hands.jpg"])
-def test_photos(name):
-    assert detect(name)
+@pytest.mark.parametrize("name,shape", [
+    ("pointing_up.jpg", Shape.ONE), ("victory.jpg", Shape.TWO), ("thumb_up.jpg", Shape.NONE), ("fist.jpg", Shape.NONE),
+])
+def test_photographs(name, shape):
+    hands = detect(name)
+    assert len(hands) == 1 and read_shape(hands[0]) is shape
+
+
+@pytest.mark.parametrize("name,side", [("right_hands.jpg", "right"), ("left_hands.jpg", "left")])
+def test_sides_are_the_ones_of_the_person(name, side):
+    hands = detect(name)
+    assert hands and {hand.side for hand in hands} == {side}

@@ -3,6 +3,9 @@
   "camera_fps": 15,
   "camera_width": 640,
   "camera_height": 480,
+  "straight_degrees": 138,
+  "folded_degrees": 118,
+  "together_gap": 0.5,
   "min_confidence": 0.6,
   "swap_hands": false,
   "adjust_hold_seconds": 0.5,
@@ -14,5 +17,5 @@
   "dead_zone": 0.012,
   "model_path": "data/models/hand_landmarker.task",
   "model_url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-  "model_sha256": ""
+  "model_sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
 }

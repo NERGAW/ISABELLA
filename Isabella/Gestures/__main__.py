@@ -9,7 +9,7 @@ from time import monotonic, perf_counter
 from Isabella.Core.config import PROJECT_ROOT
 from Isabella.Vision.camera import CameraCapture, CameraError
 from Isabella.Vision.manager import load_vision_config
-from .hand import FINGERS
+from .hand import FINGERS, measure
 from .machine import GestureMachine, HandPhase
 from .manager import load_gesture_config
 from .tracker import HandTracker, TrackerError, install_model
@@ -59,6 +59,10 @@ def main() -> int:
                 active = view.phase in {HandPhase.ADJUSTING, HandPhase.SELECTED}
                 side = "direita" if view.side == "right" else "esquerda"
                 cv2.putText(image, f"{side}: {view.shape.value} / {view.phase.value} {view.value if view.value is not None else ''}", (10, 30 + 28 * row), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (90, 220, 90) if active else (230, 230, 230), 2)
+            for row, hand in enumerate(hands):
+                bends, gap = measure(hand)
+                numbers = " ".join(f"{bend:.0f}" for bend in bends.values())
+                cv2.putText(image, f"dedos {numbers} | espaco {gap:.2f}", (10, height - 40 - 24 * row), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (232, 215, 84), 1)
             recent = times[-30:]
             cv2.putText(image, f"{sum(recent) / len(recent):.0f} ms", (10, height - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 230, 230), 1)
             cv2.imshow("ISABELLA - teste de gestos (Q sai)", image)

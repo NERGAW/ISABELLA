@@ -36,6 +36,7 @@ def load_gesture_config(path: Path | None = None) -> dict[str, Any]:
     positive = (
         "camera_fps", "camera_width", "camera_height", "min_confidence", "adjust_hold_seconds", "select_hold_seconds",
         "cooldown_seconds", "lost_grace_seconds", "full_range_travel",
+        "straight_degrees", "folded_degrees", "together_gap",
     )
     other = {"start_enabled", "swap_hands", "release_rollback_seconds", "dead_zone", "model_path", "model_url", "model_sha256"}
     if not isinstance(config, dict) or (other | set(positive)) - config.keys():
