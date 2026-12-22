@@ -22,6 +22,7 @@ LOGGER = logging.getLogger("VOICE")
 class ListenerState(str, Enum):
     STOPPED = "STOPPED"
     LISTENING = "LISTENING"
+    AWAITING_COMMAND = "AWAITING_COMMAND"
     TRANSCRIBING = "TRANSCRIBING"
     PROCESSING = "PROCESSING"
     SPEAKING = "SPEAKING"
@@ -37,6 +38,7 @@ class VoiceListener:
         stt=None,
         queue_size: int = 2,
         event_bus=None,
+        on_wake: Callable[[], object] | None = None,
     ) -> None:
         self.config = config
         self.callback = callback
@@ -53,6 +55,11 @@ class VoiceListener:
         self._processing_thread: threading.Thread | None = None
         self.total_latencies_ms: deque[float] = deque(maxlen=200)
         self.event_bus = event_bus
+        self.on_wake = on_wake
+        self.command_window_seconds = float(config.get("command_window_seconds", 8))
+        # Until this moment, speech without the wake word is accepted as the command.
+        self._command_deadline: float | None = None
+        self._window_lock = threading.Lock()
 
     @classmethod
     def from_config(cls, callback: Callable[[str], object]) -> "VoiceListener":
@@ -94,7 +101,7 @@ class VoiceListener:
                 if self._pause_event.is_set():
                     self._stop_event.wait(0.1)
                     continue
-                self.state = ListenerState.LISTENING
+                self.state = ListenerState.AWAITING_COMMAND if self.awaiting_command else ListenerState.LISTENING
                 audio = self.recorder.capture_utterance(self._stop_event, self._pause_event)
                 if audio.size and not self._pause_event.is_set():
                     self.enqueue_audio(audio)
@@ -118,12 +125,6 @@ class VoiceListener:
                 transcription = self.stt.transcribe(audio)
                 if not transcription.text:
                     continue
-                if self.event_bus:
-                    from Isabella.Events import EventType
-                    self.event_bus.emit(
-                        EventType.VOICE_TRANSCRIPTION, "voice",
-                        {"text": transcription.text, "language": transcription.language},
-                    )
                 wake_started = perf_counter()
                 command = self.wakeword.detect(transcription.text)
                 wake_latency = (perf_counter() - wake_started) * 1000
@@ -133,13 +134,28 @@ class VoiceListener:
                     command.wake_alias,
                     wake_latency,
                 )
-                if not command.wake_word_detected or not command.command_text:
+                if command.wake_word_detected and not command.command_text:
+                    self._open_command_window()
                     continue
-                LOGGER.info("command=%r", command.command_text)
+                if command.wake_word_detected:
+                    command_text = command.command_text
+                elif self._spoken_inside_window(capture_started):
+                    command_text = command.normalized_text
+                else:
+                    # Speech not addressed to ISABELLA is dropped: never published, never logged.
+                    continue
+                self._close_command_window()
+                if self.event_bus:
+                    from Isabella.Events import EventType
+                    self.event_bus.emit(
+                        EventType.VOICE_TRANSCRIPTION, "voice",
+                        {"text": command_text, "language": transcription.language},
+                    )
+                LOGGER.info("command_chars=%d", len(command_text))
                 self.state = ListenerState.PROCESSING
                 LOGGER.info("forwarding command to Brain")
                 brain_started = perf_counter()
-                self.callback(command.command_text)
+                self.callback(command_text)
                 brain_latency = (perf_counter() - brain_started) * 1000
                 total_latency = (perf_counter() - capture_started) * 1000
                 self.total_latencies_ms.append(total_latency)
@@ -160,6 +176,29 @@ class VoiceListener:
         if self.state != ListenerState.ERROR:
             self.state = ListenerState.STOPPED
 
+    @property
+    def awaiting_command(self) -> bool:
+        with self._window_lock:
+            return self._command_deadline is not None and perf_counter() <= self._command_deadline
+
+    def _open_command_window(self) -> None:
+        with self._window_lock:
+            self._command_deadline = perf_counter() + self.command_window_seconds
+        LOGGER.info("command window opened")
+        if self.on_wake:
+            try:
+                self.on_wake()
+            except Exception:
+                LOGGER.exception("Wake acknowledgement failed")
+
+    def _close_command_window(self) -> None:
+        with self._window_lock:
+            self._command_deadline = None
+
+    def _spoken_inside_window(self, capture_started: float) -> bool:
+        with self._window_lock:
+            return self._command_deadline is not None and capture_started <= self._command_deadline
+
     def stop(self, timeout: float = 3.0) -> bool:
         self._stop_event.set()
         for thread in (self._capture_thread, self._processing_thread):
@@ -171,11 +210,19 @@ class VoiceListener:
 
     def pause_for_speech(self) -> None:
         self._speech_paused = True
+        with self._window_lock:
+            # A reminder spoken later must not reopen a window that already expired.
+            if self._command_deadline is not None and perf_counter() > self._command_deadline:
+                self._command_deadline = None
         self._pause_event.set()
         self.state = ListenerState.SPEAKING
 
     def resume_after_speech(self) -> None:
         self._speech_paused = False
+        with self._window_lock:
+            # The acknowledgement itself must not consume the user's time to speak.
+            if self._command_deadline is not None:
+                self._command_deadline = perf_counter() + self.command_window_seconds
         if not self._manual_paused:
             self._pause_event.clear()
         if not self._stop_event.is_set() and self.state != ListenerState.ERROR:

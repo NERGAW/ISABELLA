@@ -75,7 +75,11 @@ class IsabellaApp:
                 if self.logger:
                     self.logger.info("Voice input disabled by configuration.")
                 return False
-            self.voice_listener = VoiceListener(voice_config, callback, event_bus=self.event_bus)
+            acknowledgement = str(voice_config.get("wake_acknowledgement", "")).strip()
+            self.voice_listener = VoiceListener(
+                voice_config, callback, event_bus=self.event_bus,
+                on_wake=(lambda: self.speak(acknowledgement)) if acknowledgement else None,
+            )
             started = self.voice_listener.start()
             if self.logger:
                 self.logger.info("Voice input started=%s", started)
