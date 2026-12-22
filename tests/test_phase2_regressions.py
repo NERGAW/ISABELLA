@@ -291,3 +291,23 @@ def test_control_center_reads_the_real_diagnostics_report():
     ))
     snapshot = controller.refresh()
     assert snapshot is not None and snapshot.overview["LLM"] == "ONLINE"
+
+
+def test_hud_messages_are_not_clipped():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from Isabella.Interface.controller import InterfaceController
+    from Isabella.Interface.hud import IsabellaHUD
+    from Isabella.Interface.models import MessageRole, UIMessage
+    from tests import test_interface as fakes
+
+    app = QApplication.instance() or QApplication([])
+    window = IsabellaHUD(InterfaceController(fakes.FakeApp(), fakes.FakeBrain()))
+    window.show()
+    window.add_message(UIMessage(MessageRole.USER, "texto longo " * 60))
+    for width in (1300, 820):
+        window.resize(width, 700)
+        app.processEvents()
+        label = window.history.itemWidget(window.history.item(window.history.count() - 1))
+        assert label.height() >= label.heightForWidth(label.width())
+    window.hide()
