@@ -11,6 +11,11 @@
     "receive_hud_data"
   ],
   "elevated_permissions": [
-    "confirm_critical"
-  ]
+    "confirm_critical",
+    "camera",
+    "lock",
+    "power",
+    "alarm"
+  ],
+  "max_pending_requests": 3
 }

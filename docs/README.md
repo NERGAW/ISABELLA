@@ -44,6 +44,7 @@ Comece pelo [README principal](../README.md) para instalar e usar. Aqui estão o
 
 | Documento | Assunto |
 | --- | --- |
+| [Celular e alarme](REMOTE.md) | Tailscale, pareamento, câmera ao vivo e alarme |
 | [API local](API.md) | Rotas HTTP e autenticação |
 | [Protocolo](ISABELLA_PROTOCOL.md) | Formato das mensagens |
 | [Transporte](TRANSPORT.md) | Conexão WebSocket |

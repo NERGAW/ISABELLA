@@ -172,6 +172,12 @@ class NodeManager:
         self._sync_hud()
         return node
 
+    def forget(self, node_id: str) -> None:
+        """Remove a revoked device, so the same phone may ask to pair again."""
+        if self.device_security:
+            self.device_security.forget(node_id)
+        self.unregister(node_id)
+
     def trust(self, node_id: str) -> Node:
         node = self._require(node_id)
         record = self.device_security.store.get(node_id) if self.device_security else None

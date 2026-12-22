@@ -44,6 +44,8 @@ SELECT_MONITOR = re.compile(r"^(?:control(?:e|a|ar)|us(?:e|a|ar)|selecion(?:e|a|
 TIME_QUESTION = re.compile(r"^(?:que horas sao|que hora e|qual(?: e)? a hora|diga as horas|horas)(?: agora| ai)?[ ?.!]*$")
 DATE_QUESTION = re.compile(r"^(?:que dia e hoje|(?:hoje e )?que dia(?: da semana)?(?: e)?(?: hoje)?|qual(?: e)? a data(?: de hoje)?)[ ?.!]*$")
 PC_INFO = re.compile(r"^(?:como esta|mostre|mostra|informe|diga|qual(?: e)?)\b.*\b(?:uso|estado|status|situacao|desempenho) d[oa] (?:computador|pc|maquina|processador|cpu|memoria)\b|^como esta o (?:computador|pc)[ ?.!]*$")
+ALARM_ON = re.compile(r"^(?:ativ(?:e|a|ar)|lig(?:ue|a|ar)|dispar(?:e|a|ar)|acion(?:e|a|ar)|toqu?(?:e|ar)) (?:o |a )?(?:alarme|sirene)(?: de seguranca)?(?: agora)?[ .!]*$")
+ALARM_OFF = re.compile(r"^(?:desativ(?:e|a|ar)|deslig(?:ue|a|ar)|par(?:e|a|ar)|silenci(?:e|a|ar)) (?:o |a )?(?:alarme|sirene)(?: de seguranca)?(?: agora)?[ .!]*$")
 GESTURES_ON = re.compile(r"^(?:ativ(?:e|a|ar)|lig(?:ue|a|ar)|habilit(?:e|a|ar))\b.*\bgestos?\b")
 GESTURES_OFF = re.compile(r"^(?:desativ(?:e|a|ar)|deslig(?:ue|a|ar)|desabilit(?:e|a|ar)|par(?:e|a|ar))\b.*\bgestos?\b")
 SMALL_STEP = 10
@@ -109,7 +111,7 @@ class Router:
             return True
         return bool(
             COMMAND.match(order) or LEVEL_COMMAND.match(order) or MUTE.match(order) or UNMUTE.match(order)
-            or GESTURES_ON.match(order) or GESTURES_OFF.match(order) or LOCK.match(order) or (SELECT_MONITOR.match(order) and _take_monitor(order)[0] is not None) or RUN_DIAGNOSTICS.match(order)
+            or ALARM_ON.match(order) or ALARM_OFF.match(order) or GESTURES_ON.match(order) or GESTURES_OFF.match(order) or LOCK.match(order) or (SELECT_MONITOR.match(order) and _take_monitor(order)[0] is not None) or RUN_DIAGNOSTICS.match(order)
             or (OPEN_KNOWN.match(order) and any(target in order for target in KNOWN_TARGETS))
         )
 
@@ -191,6 +193,8 @@ class Router:
             return SkillRequest("system.info", {})
         if MUTE.match(order) or UNMUTE.match(order):
             return SkillRequest("system.mute", {"muted": bool(MUTE.match(order))})
+        if ALARM_ON.match(order) or ALARM_OFF.match(order):
+            return SkillRequest("security.alarm_start" if ALARM_ON.match(order) else "security.alarm_stop", {})
         if GESTURES_ON.match(order) or GESTURES_OFF.match(order):
             return SkillRequest("gestures.enable" if GESTURES_ON.match(order) else "gestures.disable", {})
         if LOCK.match(order):

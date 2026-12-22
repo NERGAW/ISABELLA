@@ -18,6 +18,10 @@ class SpeakerVolume:
 
     _thread = threading.local()
 
+    def __init__(self, device: str = "") -> None:
+        """`device` is part of an output's name; empty means the one in use."""
+        self.device = device.casefold()
+
     def _speakers(self):
         import comtypes
         from pycaw.pycaw import AudioUtilities
@@ -26,7 +30,11 @@ class SpeakerVolume:
         if not getattr(self._thread, "ready", False):
             comtypes.CoInitialize()
             self._thread.ready = True
-        speakers = AudioUtilities.GetSpeakers()
+        speakers = None
+        if self.device:
+            # Only outputs (0) that are connected and enabled (1).
+            speakers = next((item for item in AudioUtilities.GetAllDevices(data_flow=0, device_state=1) if self.device in (item.FriendlyName or "").casefold()), None)
+        speakers = speakers or AudioUtilities.GetSpeakers()
         if speakers is None:
             raise OSError("no audio output")
         return speakers

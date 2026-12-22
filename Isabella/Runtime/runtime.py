@@ -202,6 +202,8 @@ class ApplicationRuntime(IsabellaRuntime):
         self.qt_app = qt_app
         self.minimized = minimized
         self.tray = None
+        self.alarm = None
+        self.audit = None
         self.app = None
         self.brain = None
         self.controller = None
@@ -406,10 +408,16 @@ class ApplicationRuntime(IsabellaRuntime):
             return
         self.tray = TrayIcon(self.controller, self.window)
         self.tray.show_requested.connect(self.show_window)
-        self.tray.quit_requested.connect(self.qt_app.quit)
+        self.tray.quit_requested.connect(self._quit_requested)
         self.window.background = self.tray.explain_background
         self.qt_app.setQuitOnLastWindowClosed(False)
         self.tray.show()
+
+    def _quit_requested(self):
+        if self.alarm and self.alarm.active:
+            self.tray.notify("Alarme tocando", "Desligue o alarme com o PIN antes de encerrar.")
+            return
+        self.qt_app.quit()
 
     def show_window(self):
         if self.window:
@@ -503,6 +511,7 @@ class ApplicationRuntime(IsabellaRuntime):
         self.notifications.subscribe_sources(self.sessions)
         self.brain.sessions = self.sessions
         self.brain.notifications = self.notifications
+        self._create_alarm()
         self.nodes = NodeManager.from_config(app=self.app, brain=self.brain, controller=self.controller, context=self.brain.context, event_bus=self.event_bus, device_security=self.device_security)
         self.brain.nodes = self.nodes
         started = self.nodes.start()
@@ -511,9 +520,36 @@ class ApplicationRuntime(IsabellaRuntime):
                 self.brain.registry.register(definition)
         return started
 
+    def _create_alarm(self):
+        from Isabella.Alarm import AlarmManager, PinStore, load_alarm_config
+        from Isabella.Alarm.manager import DATA
+        from Isabella.Security.audit import AuditLog
+        from Isabella.Skills import create_alarm_skills
+        from Isabella.Voice.models import load_voice_config
+        from Isabella.Voice.tts import synthesize_once
+        overrides = DATA / "alarm.json"
+        self.audit = AuditLog(DATA / "security_audit.jsonl", self.event_bus)
+
+        def notify(title, message):
+            if self.transport and self.transport.access:
+                self.transport.access.notify_all(title, message)
+
+        self.alarm = AlarmManager(
+            load_alarm_config(overrides=overrides), pin=PinStore(DATA / "alarm_pin.json"),
+            synthesize=lambda text: synthesize_once(text, load_voice_config()["tts"]),
+            audit=self.audit, event_bus=self.event_bus, notify=notify, cache=DATA / "alarm_voice", overrides=overrides,
+        )
+        self.brain.alarm, self.brain.audit = self.alarm, self.audit
+        for definition in create_alarm_skills(self.alarm):
+            if self.brain.registry.get(definition.id) is None:
+                self.brain.registry.register(definition)
+        self.alarm.prepare()
+
     def _stop_nodes(self):
         if not self.nodes:
             return True
+        if self.alarm:
+            self.alarm.shutdown()
         stopped = self.nodes.shutdown()
         if self.brain:
             self.brain.nodes = None
@@ -533,7 +569,7 @@ class ApplicationRuntime(IsabellaRuntime):
 
     def _start_transport(self):
         from Isabella.Transport import TransportManager
-        self.transport = TransportManager.from_config(node_manager=self.nodes, registry=self.brain.registry, event_bus=self.event_bus, device_security=self.device_security, brain=self.brain, sessions=self.sessions, notifications=self.notifications)
+        self.transport = TransportManager.from_config(node_manager=self.nodes, registry=self.brain.registry, event_bus=self.event_bus, device_security=self.device_security, brain=self.brain, sessions=self.sessions, notifications=self.notifications, alarm=self.alarm, audit=self.audit)
         self.brain.transport = self.transport
         return self.transport.start()
 

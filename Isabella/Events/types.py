@@ -9,6 +9,8 @@ class EventType(str, Enum):
     SYSTEM_STOPPING = "system.stopping"
     SYSTEM_ERROR = "system.error"
     VOICE_LISTENING = "voice.listening"
+    REMOTE_ACTIVITY = "remote.activity"
+    ALARM_CHANGED = "alarm.changed"
     CAMERA_USAGE = "camera.usage"
     GESTURES_CHANGED = "gestures.changed"
     VOICE_AWAITING = "voice.awaiting"

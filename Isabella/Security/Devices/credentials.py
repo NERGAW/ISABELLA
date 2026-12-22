@@ -30,8 +30,19 @@ class CredentialStore:
     def save(self, record: DeviceRecord) -> None:
         with self._lock:
             self._records[record.node_id] = record
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps({"devices": [item.to_dict() for item in self._records.values()]}, indent=2), encoding="utf-8")
+            self._persist()
+
+    def delete(self, node_id: str) -> None:
+        with self._lock:
+            if self._records.pop(node_id, None):
+                self._persist()
+
+    def _persist(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Written aside and swapped: a power cut must not erase every paired device.
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"devices": [item.to_dict() for item in self._records.values()]}, indent=2), encoding="utf-8")
+        temporary.replace(self.path)
 
     def accept_once(self, node_id: str, message_id: str, timestamp: float) -> bool:
         now = time()

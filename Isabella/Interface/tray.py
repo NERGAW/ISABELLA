@@ -69,6 +69,7 @@ class TrayIcon(QObject):
         controller.microphone_changed.connect(self._microphone_changed)
         controller.camera_changed.connect(self._camera_changed)
         controller.gestures_changed.connect(self._gestures_changed)
+        controller.remote_activity.connect(self._remote_activity)
         self.set_state("IDLE")
 
     @staticmethod
@@ -123,6 +124,10 @@ class TrayIcon(QObject):
         self.gestures.blockSignals(False)
         if state.get("error"):
             self.notify("Gestos", state["error"])
+
+    def _remote_activity(self, entry: dict) -> None:
+        if entry.get("alert"):
+            self.notify("Acesso pelo celular", entry["message"])
 
     def explain_background(self) -> None:
         if not self._explained:

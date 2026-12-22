@@ -61,7 +61,7 @@ Cada `CHAT_REQUEST` roda em paralelo à leitura da conexão. Comandos e heartbea
 ## Events e telemetria
 
 Somente eventos em `event_allowlist` são convertidos para Protocol `EVENT`. O
-padrão contém `diagnostics.status_changed`; wildcard é proibido. TELEMETRY usa
+padrão contém `diagnostics.status_changed` e `alarm.changed`; wildcard é proibido. TELEMETRY usa
 schema capability-specific e não é salva como Memory.
 
 ## Limites e rate limit
@@ -95,8 +95,16 @@ O simulador testa HELLO, WELCOME, HEARTBEAT, STATUS, `scheduler.list` e GOODBYE.
 Sem token, não recebe autorização de command. Ele não é Android e não ganha
 acesso automático ao computador.
 
-## Fora do escopo
+## Controle remoto
 
-Não há acesso pela internet, TLS configurado, abertura de firewall nem descoberta de
-dispositivos. O pareamento está em `docs/DEVICE_SECURITY.md`.
+| Mensagem | Direção | Uso |
+| --- | --- | --- |
+| `COMMAND_CONFIRM` | celular → PC | Aprova ou cancela uma ação crítica pedida por ele |
+| `ALARM_STOP` | celular → PC | Desliga o alarme |
+| `CAMERA_START`, `CAMERA_STOP` | celular → PC | Início e fim do vídeo |
+| `CAMERA_STATUS` | PC → celular | Se o vídeo está ativo e por quê |
+| `CAMERA_ACK` | celular → PC | Confirma a imagem recebida |
 
+As imagens são mensagens binárias: `ICAM`, número da imagem em 32 bits (big-endian) e o JPEG. `WELCOME` inclui `remote`, com as permissões do aparelho e o estado do alarme. Uma conexão nova do mesmo aparelho substitui a anterior.
+
+Detalhes de uso e proteção em `docs/REMOTE.md`.

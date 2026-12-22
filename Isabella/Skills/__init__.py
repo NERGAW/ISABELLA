@@ -5,6 +5,7 @@ from .base import ParameterSpec, RiskLevel, SkillDefinition, SkillResult
 from .audio import create_audio_skills
 from .browser import create_browser_skills
 from .display import create_display_skills
+from .alarm import create_alarm_skills
 from .gestures import create_gesture_skills
 from .registry import SkillRegistry
 from .system import create_system_skills
@@ -41,6 +42,7 @@ __all__ = [
     "create_audio_skills",
     "create_display_skills",
     "create_gesture_skills",
+    "create_alarm_skills",
     "create_vision_skills",
     "create_diagnostics_skill",
     "create_scheduler_skills",

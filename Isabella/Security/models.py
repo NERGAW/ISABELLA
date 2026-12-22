@@ -25,6 +25,7 @@ class ConfirmationRequest:
     created_at: datetime
     expires_at: datetime
     source_request_id: str
+    source_node: str | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property

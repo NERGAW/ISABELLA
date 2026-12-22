@@ -28,26 +28,43 @@ class TTSError(RuntimeError):
     pass
 
 
+def decode_audio(audio: SynthesizedAudio) -> tuple[np.ndarray, int]:
+    """Encoded speech as mono samples between -1 and 1, with their rate."""
+    samples: list[np.ndarray] = []
+    sample_rate = 24000
+    with av.open(BytesIO(audio.data)) as container:
+        for frame in container.decode(audio=0):
+            sample_rate = frame.sample_rate or sample_rate
+            array = frame.to_ndarray()
+            if array.ndim == 2:
+                array = array.mean(axis=0)
+            if not np.issubdtype(array.dtype, np.floating):
+                maximum = max(abs(np.iinfo(array.dtype).min), np.iinfo(array.dtype).max)
+                array = array.astype(np.float32) / maximum
+            samples.append(array.astype(np.float32, copy=False).reshape(-1))
+    if not samples:
+        raise TTSError("Synthesized audio contained no decodable frames")
+    return np.concatenate(samples), sample_rate
+
+
+def synthesize_once(text: str, config: dict[str, Any]) -> SynthesizedAudio:
+    """Audio for text spoken outside the queue: neural voice, or the Windows one without internet."""
+    error: Exception | None = None
+    for provider in (EdgeTTSProvider(config), SAPIProvider(config)):
+        try:
+            return provider.synthesize(prepare_for_speech(text))
+        except Exception as exc:
+            error = exc
+    raise TTSError("No voice is available") from error
+
+
 class MemoryAudioPlayer:
     """Decode encoded audio in memory and play it through PortAudio."""
 
     def play(self, audio: SynthesizedAudio) -> float:
         started = perf_counter()
-        samples: list[np.ndarray] = []
-        sample_rate = 24000
-        with av.open(BytesIO(audio.data)) as container:
-            for frame in container.decode(audio=0):
-                sample_rate = frame.sample_rate or sample_rate
-                array = frame.to_ndarray()
-                if array.ndim == 2:
-                    array = array.mean(axis=0)
-                if not np.issubdtype(array.dtype, np.floating):
-                    maximum = max(abs(np.iinfo(array.dtype).min), np.iinfo(array.dtype).max)
-                    array = array.astype(np.float32) / maximum
-                samples.append(array.astype(np.float32, copy=False).reshape(-1))
-        if not samples:
-            raise TTSError("Synthesized audio contained no decodable frames")
-        sd.play(np.concatenate(samples), sample_rate, blocking=True)
+        samples, sample_rate = decode_audio(audio)
+        sd.play(samples, sample_rate, blocking=True)
         return (perf_counter() - started) * 1000
 
     def stop(self) -> None:

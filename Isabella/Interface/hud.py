@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 import html
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .controller import InterfaceController
+from .devices import AlarmScreen, SecurityWindow
 from .models import MessageRole, SUBSYSTEMS, UIMessage
 from .telemetry import Telemetry
 from .theme import MODE_NAMES, STATE, STYLE, status_kind
@@ -51,6 +52,7 @@ class IsabellaHUD(QMainWindow):
         self._confirmation_dialog = None
         self._hands: tuple[list, list] = ([], [])
         self._last_activity: tuple | None = None
+        self._security_window = self._alarm_screen = None
         self._wide: bool | None = None
         self._camera_timer = QTimer(self)
         self._camera_timer.setInterval(66)
@@ -67,6 +69,9 @@ class IsabellaHUD(QMainWindow):
         control_center_action = QAction("Control Center", self)
         control_center_action.triggered.connect(self.controller.control_center_requested.emit)
         tools_menu.addAction(control_center_action)
+        self.security_action = QAction("Acesso pelo celular e alarme", self)
+        self.security_action.triggered.connect(self.open_security)
+        tools_menu.addAction(self.security_action)
         root = QWidget()
         columns = QHBoxLayout(root)
         columns.setContentsMargins(14, 6, 14, 14)
@@ -234,6 +239,8 @@ class IsabellaHUD(QMainWindow):
         self.controller.camera_changed.connect(self._show_camera_usage)
         self.controller.gestures_changed.connect(self._show_gestures)
         self.controller.skill_finished.connect(self._skill_finished)
+        self.controller.remote_activity.connect(lambda entry: self._add_activity(entry["message"], ("remote",)))
+        self.controller.alarm_changed.connect(self._show_alarm)
         if self.gestures:
             self.gestures.add_listener(self._receive_hands)
 
@@ -258,15 +265,33 @@ class IsabellaHUD(QMainWindow):
             if skill in {"system.get_volume", "display.status"}:
                 return  # Only a reading made before an adjustment.
         key = (source, skill, success)
-        moment = datetime.now().strftime("%H:%M")
-        text = f"{moment}  {'' if success else 'Não deu certo: '}{event['message']}"
+        text = f"{'' if success else 'Não deu certo: '}{event['message']}"
         if source in {"gesture", "hud"} and key == self._last_activity and self.activity.count():
-            self.activity.item(0).setText(text)  # One adjustment is one line, not dozens.
+            self.activity.item(0).setText(f"{datetime.now():%H:%M}  {text}")  # One adjustment is one line, not dozens.
         else:
-            self.activity.insertItem(0, text)
-            while self.activity.count() > ACTIVITY_LIMIT:
-                self.activity.takeItem(self.activity.count() - 1)
+            self._add_activity(text, key)
+
+    def _add_activity(self, message: str, key: tuple) -> None:
+        self.activity.insertItem(0, f"{datetime.now():%H:%M}  {message}")
+        while self.activity.count() > ACTIVITY_LIMIT:
+            self.activity.takeItem(self.activity.count() - 1)
         self._last_activity = key
+
+    def open_security(self) -> None:
+        brain = self.controller.brain
+        access = getattr(getattr(brain, "transport", None), "access", None)
+        if access is None:
+            QMessageBox.warning(self, "Acesso pelo celular", "A conexão com o celular não iniciou. Veja o Control Center.")
+            return
+        if self._security_window is None:
+            self._security_window = SecurityWindow(access, brain.alarm, brain.audit, QThreadPool.globalInstance(), self)
+        self._security_window.show()
+        self._security_window.raise_()
+
+    def _show_alarm(self, active: bool) -> None:
+        if self._alarm_screen is None:
+            self._alarm_screen = AlarmScreen(self.controller.brain.alarm)
+        self._alarm_screen.set_active(active)
 
     # Camera and gestures ---------------------------------------------------------
 
@@ -405,6 +430,7 @@ class IsabellaHUD(QMainWindow):
             "system.restart": "Reiniciar computador?",
             "system.sleep": "Suspender computador?",
             "system.shutdown_timer": "Agendar o desligamento do computador?",
+            "security.alarm_start": "Ligar o alarme, com sirene em volume alto?",
         }
         description = labels.get(request.skill_id, f"Executar '{request.skill_id}'?")
         dialog = QMessageBox(self)
@@ -478,6 +504,10 @@ class IsabellaHUD(QMainWindow):
         event.accept()
 
     def release(self) -> None:
+        if self._security_window:
+            self._security_window.close()
+        if self._alarm_screen:
+            self._alarm_screen.hide()
         self.telemetry.stop()
         if self.gestures:
             self.gestures.remove_listener(self._receive_hands)

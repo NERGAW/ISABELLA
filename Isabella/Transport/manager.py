@@ -9,6 +9,7 @@ from typing import Any
 
 from Isabella.API.auth import RateLimiter, TokenAuthentication
 from Isabella.Core.config import ConfigurationError, PROJECT_ROOT
+from .access import RemoteAccess
 from .websocket_server import WebSocketNodeServer
 
 
@@ -43,20 +44,24 @@ def load_transport_config(path: Path | None = None) -> dict[str, Any]:
 
 
 class TransportManager:
-    def __init__(self, config: dict[str, Any], *, node_manager, registry, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None) -> None:
+    def __init__(self, config: dict[str, Any], *, node_manager, registry, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None, alarm=None, audit=None) -> None:
         self.config = config
         ws = config["websocket"]
         self.enabled = bool(ws["enabled"])
         token_path = Path(ws["token_file"])
         authentication = TokenAuthentication(token_path if token_path.is_absolute() else PROJECT_ROOT / token_path, required=True)
         limiter = RateLimiter(int(ws["rate_limit"]), float(ws["rate_window_seconds"]))
-        self.server = WebSocketNodeServer(ws, node_manager=node_manager, registry=registry, authentication=authentication, rate_limiter=limiter, event_bus=event_bus, device_security=device_security, brain=brain, sessions=sessions, notifications=notifications)
+        self.server = WebSocketNodeServer(ws, node_manager=node_manager, registry=registry, authentication=authentication, rate_limiter=limiter, event_bus=event_bus, device_security=device_security, brain=brain, sessions=sessions, notifications=notifications, alarm=alarm, audit=audit)
         self.event_bus = event_bus
         self._subscribed = False
+        self.access = None
+        if device_security:
+            state = Path(ws.get("remote_state_file", "data/remote_access.json"))
+            self.access = RemoteAccess(self.server, device_security, node_manager, audit=audit, state_file=state if state.is_absolute() else PROJECT_ROOT / state)
 
     @classmethod
     def from_config(cls, *, node_manager, registry, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None, path: Path | None = None) -> "TransportManager":
-        return cls(load_transport_config(path), node_manager=node_manager, registry=registry, event_bus=event_bus, device_security=device_security, brain=brain, sessions=sessions, notifications=notifications)
+        return cls(load_transport_config(path), node_manager=node_manager, registry=registry, event_bus=event_bus, device_security=device_security, brain=brain, sessions=sessions, notifications=notifications, alarm=alarm, audit=audit)
 
     def start(self) -> bool:
         if not self.enabled:
@@ -64,6 +69,8 @@ class TransportManager:
         started = self.server.start()
         if started and self.server.notifications:
             self.server.notifications.bind_sender(self.server.send_notification)
+        if started and self.access:
+            self.access.start()
         if started and self.event_bus and self.server.authorized_events:
             for event_name in self.server.authorized_events:
                 self.event_bus.subscribe(event_name, self.server.broadcast_event)

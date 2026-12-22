@@ -1,0 +1,7 @@
+{
+  "message": "Alerta: acesso não autorizado. O proprietário foi notificado.",
+  "volume": 100,
+  "duration_seconds": 300,
+  "siren_seconds": 4,
+  "output_device": ""
+}

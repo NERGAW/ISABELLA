@@ -40,6 +40,8 @@ Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funciona
 | **Som** | Aumenta, diminui ou silencia a saída em uso, seja soundbar ou headset |
 | **Monitores** | Ajusta o brilho de um monitor ou dos dois juntos |
 | **Gestos** | Ajusta volume e brilho com a altura da mão e escolhe o monitor com os dedos |
+| **Celular** | Pareia o app Android e aceita câmera ao vivo, bloqueio e desligamento, dentro ou fora de casa |
+| **Alarme** | Sirene e mensagem falada, que só param com PIN ou pelo celular |
 | **Sistema** | Bloqueia, suspende, reinicia e desliga o PC, captura a tela e informa hora e desempenho |
 | **Pesquisa** | Busca na web quando precisa e mostra as fontes usadas |
 | **Tela** | Descreve o que está aberto e ajuda com mensagens de erro |
@@ -182,6 +184,10 @@ python -m Isabella.Gestures
 
 O teste e os ajustes estão explicados em [docs/GESTURES.md](docs/GESTURES.md).
 
+### Celular e alarme
+
+Abra **Ferramentas › Acesso pelo celular e alarme** para parear o celular, escolher o que ele pode fazer e cadastrar o PIN do alarme. O passo a passo está em [docs/REMOTE.md](docs/REMOTE.md).
+
 ## Arquitetura
 
 Todo pedido segue o mesmo caminho. A IA nunca executa nada diretamente: ela escolhe entre as ações cadastradas (*Skills*), e a segurança decide se elas podem rodar.
@@ -229,7 +235,8 @@ Isabella/
 ├── ControlCenter/   painel técnico
 ├── API/             API local
 ├── Protocol/        formato das mensagens entre dispositivos
-├── Transport/       conexão WebSocket
+├── Transport/       conexão com o celular e vídeo
+├── Alarm/           sirene, mensagem e PIN
 ├── Nodes/           dispositivos conhecidos
 ├── Sessions/        continuidade da conversa
 ├── Notifications/   avisos para o celular
@@ -249,7 +256,8 @@ tools/               utilitários de desenvolvimento
 - **O que não vai:** áudio, imagens da tela e da câmera. Nos modos Privacidade e Offline, nada é enviado.
 - A consulta que lê a web não pode pedir ações, então uma página não consegue comandar o seu PC.
 - Fala sem o nome dela é descartada, sem ir para o log.
-- A API e a conexão com o celular só escutam no próprio PC por padrão.
+- A API e a conexão com o celular só escutam no próprio PC por padrão. O acesso externo é ligado por você e só funciona dentro da sua rede Tailscale.
+- Cada celular tem permissões separadas, e tudo o que ele faz fica em um registro no PC.
 - Dispositivos usam chave criptográfica própria e podem ser revogados.
 - Senhas e tokens são recusados pela memória.
 - Tokens, bancos de dados e logs ficam em pastas ignoradas pelo Git.
@@ -265,13 +273,13 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 5:** conversa contínua e ícone na bandeja
 - [x] **Fase 6:** controle por gestos com a webcam
 - [x] **Fase 7:** nova interface
-- [ ] **Fase 8:** acesso remoto seguro e pareamento pela tela
+- [x] **Fase 8:** acesso remoto seguro e pareamento pela tela
 - [ ] **Fase 9:** webcam ao vivo, bloqueio, desligamento e alarme no app
 - [ ] **Fase 10:** validação final
 
 ## App Android
 
-O aplicativo fica em um repositório separado, ainda privado. Ele já tem chat, voz e notificações, mas o PC ainda não tem uma tela para aprovar o pareamento. Isso faz parte da fase 8.
+O aplicativo fica em um repositório separado, ainda privado. Ele tem chat, voz e notificações. A câmera, o bloqueio, o desligamento e o alarme chegam ao app na fase 9.
 
 ## Desenvolvimento
 

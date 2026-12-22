@@ -9,12 +9,20 @@
     "tls_private_key_file": null,
     "heartbeat_seconds": 10,
     "connection_timeout_seconds": 15,
-    "max_message_size": 1048576,
+    "max_message_size": 65536,
     "token_file": "data/api_token.txt",
     "rate_limit": 60,
     "rate_window_seconds": 60,
     "event_allowlist": [
-      "diagnostics.status_changed"
-    ]
+      "diagnostics.status_changed",
+      "alarm.changed"
+    ],
+    "remote_state_file": "data/remote_access.json",
+    "camera": {
+      "fps": 10,
+      "width": 640,
+      "quality": 60,
+      "max_seconds": 900
+    }
   }
 }

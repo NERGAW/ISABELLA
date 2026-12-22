@@ -88,6 +88,7 @@ class SecurityPolicyEngine:
             created_at=now,
             expires_at=now + timedelta(seconds=self.timeout),
             source_request_id=source_request_id,
+            source_node=source_node,
         )
         with self._lock:
             self._pending[confirmation.id] = confirmation

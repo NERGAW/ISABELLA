@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from datetime import datetime, timezone
 import logging
 import threading
@@ -18,7 +19,10 @@ from Isabella.Protocol import (
     ProtocolValidationError, decode, dispatch_command, encode, error_message,
     negotiate_hello,
 )
+from Isabella.Security.guard import FailureGuard
+from .camera import CameraFeed
 from .models import ConnectionStatus, NodeConnection, now_iso
+from .tailscale import is_tailscale, tailscale_address
 
 
 LOGGER = logging.getLogger("TRANSPORT")
@@ -27,11 +31,35 @@ PROTOCOL_TO_NODE = {
     "HOME": NodeType.HOME, "WEARABLE": NodeType.HELMET,
     "EMBEDDED": NodeType.EMBEDDED, "PANEL": NodeType.DISPLAY,
 }
+# What a phone may do is chosen on the computer, one permission at a time.
+SKILL_PERMISSIONS = {
+    "system.lock": "lock", "system.shutdown": "power", "system.restart": "power", "system.sleep": "power",
+    "system.shutdown_timer": "power", "security.alarm_start": "alarm",
+}
+# Trust is managed only at the computer: a phone must never approve another one.
+LOCAL_ONLY = ("nodes.",)
+MAX_CONNECTIONS = 12
+KEPT_CLOSED_CONNECTIONS = 50
+CAMERA_DEFAULTS = {"fps": 10, "width": 640, "quality": 60, "max_seconds": 900}
+
+
+def required_permission(skill_id: str) -> str:
+    return SKILL_PERMISSIONS.get(skill_id, "send_commands")
 
 
 class WebSocketNodeServer:
-    def __init__(self, config: dict[str, Any], *, node_manager, registry, authentication, rate_limiter, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None) -> None:
+    def __init__(self, config: dict[str, Any], *, node_manager, registry, authentication, rate_limiter, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None, alarm=None, audit=None) -> None:
         self.config = config
+        self.alarm = alarm
+        self.audit = audit
+        self.guard = FailureGuard()
+        self.camera_config = {**CAMERA_DEFAULTS, **config.get("camera", {})}
+        self._feeds: dict[str, CameraFeed] = {}
+        self._remote_server = None
+        self._remote_lock = asyncio.Lock()
+        self._remote_enabled = False
+        self._find_remote_address = tailscale_address
+        self.remote_address: str | None = None
         self.node_manager = node_manager
         self.registry = registry
         self.authentication = authentication
@@ -48,7 +76,7 @@ class WebSocketNodeServer:
         self.heartbeat_timeout_seconds = self.heartbeat_seconds * 2
         self.connection_timeout = float(config["connection_timeout_seconds"])
         self.authorized_events = set(config.get("event_allowlist", []))
-        self.connections: dict[str, NodeConnection] = {}
+        self.connections: OrderedDict[str, NodeConnection] = OrderedDict()
         self._sockets: dict[str, Any] = {}
         self._lock = threading.RLock()
         self._loop = asyncio.new_event_loop()
@@ -68,6 +96,7 @@ class WebSocketNodeServer:
         if self._loop.is_closed():
             self._loop = asyncio.new_event_loop()
             self._chat_lock = asyncio.Lock()
+            self._remote_lock = asyncio.Lock()
         self._started.clear()
         self.authentication.initialize()
         self._thread = threading.Thread(target=self._run_loop, name="IsabellaWebSocket", daemon=True)
@@ -94,12 +123,53 @@ class WebSocketNodeServer:
             self._loop.close()
 
     async def _start_async(self) -> None:
-        self._server = await serve(self._handler, self.host, self.port, max_size=int(self.config["max_message_size"]), ping_interval=None)
+        self._server = await serve(self._handler, self.host, self.port, max_size=self.max_message_size, ping_interval=None)
         self.port = int(self._server.sockets[0].getsockname()[1])
         self._emit(EventType.TRANSPORT_STARTED, {"host": self.host, "port": self.port})
+        self._remote_task = asyncio.create_task(self._watch_remote_address())
+
+    async def _watch_remote_address(self) -> None:
+        """Listen on the private network when it exists. It can appear after ISABELLA starts."""
+        while True:
+            await self._apply_remote_address()
+            await asyncio.sleep(15)
+
+    async def _apply_remote_address(self) -> None:
+        async with self._remote_lock:
+            await self._bind_remote_address()
+
+    async def _bind_remote_address(self) -> None:
+        wanted = await asyncio.to_thread(self._find_remote_address) if self._remote_enabled else None
+        if wanted == self.remote_address:
+            return
+        if self._remote_server:
+            server, self._remote_server, self.remote_address = self._remote_server, None, None
+            server.close()
+            await server.wait_closed()
+        if wanted:
+            try:
+                self._remote_server = await serve(self._handler, wanted, self.port, max_size=self.max_message_size, ping_interval=None)
+                self.remote_address = wanted
+                LOGGER.info("remote access ready")
+            except OSError as exc:
+                LOGGER.warning("remote access could not start: %s", exc)
+
+    def set_remote_enabled(self, enabled: bool) -> None:
+        self._remote_enabled = enabled
+        if self._thread and self._thread.is_alive():
+            asyncio.run_coroutine_threadsafe(self._apply_remote_address(), self._loop).result(10)
 
     async def _handler(self, websocket) -> None:
         remote = websocket.remote_address[0] if websocket.remote_address else "unknown"
+        if remote not in {"127.0.0.1", "::1"} and not is_tailscale(remote) and not self.config["allow_remote"]:
+            await websocket.close(code=1008, reason="NETWORK_NOT_ALLOWED")
+            return
+        if self.guard.remaining(remote):
+            await websocket.close(code=1008, reason="TEMPORARILY_BLOCKED")
+            return
+        if len(self._sockets) >= MAX_CONNECTIONS:
+            await websocket.close(code=1013, reason="TOO_MANY_CONNECTIONS")
+            return
         authorization = websocket.request.headers.get("Authorization") if websocket.request else None
         connection = NodeConnection(remote_address=remote, authenticated=self.authentication.validate_header(authorization))
         with self._lock:
@@ -107,6 +177,7 @@ class WebSocketNodeServer:
             self._sockets[connection.connection_id] = websocket
         self._emit(EventType.TRANSPORT_CONNECTION_OPENED, connection.to_dict())
         chat: asyncio.Task | None = None
+        camera: asyncio.Task | None = None
         try:
             raw = await asyncio.wait_for(websocket.recv(), self.connection_timeout)
             hello = self._decode(raw, connection)
@@ -127,6 +198,9 @@ class WebSocketNodeServer:
                     connection.authenticated = self.device_security.authenticate(identity.node_id, proof, str(auth.get("signature", "")), hello.id, stamp)
                     if not connection.authenticated:
                         raise PermissionError("Device credential mismatch")
+                    self.guard.succeed(remote)
+                    # A phone that changed networks leaves its old connection half open.
+                    await self._close_node(identity.node_id, "replaced by a new connection", keep=connection.connection_id)
                 else:
                     pairing = hello.payload.get("pairing")
                     if not pairing or not self.device_security.pairing_open:
@@ -139,6 +213,7 @@ class WebSocketNodeServer:
                     raise ProtocolValidationError("DUPLICATE_CONNECTION", "Node already has an active connection")
             self._register_or_reconnect(identity)
             primary = self.node_manager.primary().protocol_identity()
+            self._log("connected", f"{identity.name} conectou.", connection)
             welcome = negotiate_hello(hello, primary, primary_capabilities=set(primary.capabilities), peer_capabilities=self.node_manager.known_capabilities, heartbeat_seconds=int(self.heartbeat_seconds))
             if welcome.type is MessageType.ERROR:
                 await self._send(websocket, connection, welcome)
@@ -153,6 +228,9 @@ class WebSocketNodeServer:
                 await self._send(websocket, connection, welcome)
                 await websocket.close(code=1000, reason="pairing request accepted")
                 return
+            if self.device_security:
+                record = self.device_security.store.get(identity.node_id)
+                welcome.payload["remote"] = {"permissions": list(record.permissions) if record else [], "alarm_active": bool(self.alarm and self.alarm.active)}
             connection.status = ConnectionStatus.ESTABLISHED
             await self._send(websocket, connection, welcome)
             if self.sessions:
@@ -174,6 +252,11 @@ class WebSocketNodeServer:
                         break
                     continue
                 message = self._decode(raw, connection)
+                if message.type is MessageType.CAMERA_ACK:
+                    feed = self._feeds.get(connection.connection_id)
+                    if feed:
+                        feed.confirm(message.payload["frame"])
+                    continue
                 if not self.rate_limiter.allow(connection.connection_id):
                     raise ProtocolValidationError("RATE_LIMITED", "Connection message rate exceeded")
                 connection.last_seen = now_iso()
@@ -184,14 +267,38 @@ class WebSocketNodeServer:
                     await self._send(websocket, connection, reply)
                 elif message.type is MessageType.COMMAND_REQUEST:
                     try:
-                        if self.device_security and not self.device_security.authorize(connection.node_id, "send_commands"):
-                            raise ProtocolValidationError("PERMISSION_DENIED", "Node lacks send_commands permission")
+                        skill_id = message.payload["skill_id"]
+                        self._require(connection, required_permission(skill_id), message)
+                        if skill_id.startswith(LOCAL_ONLY):
+                            raise ProtocolValidationError("PERMISSION_DENIED", "Isso só pode ser feito no computador.")
+                        self._log("command", f"{self._name(connection)} pediu {skill_id}.", connection)
                         result = await asyncio.to_thread(dispatch_command, message, authenticated=connection.authenticated, registry=self.registry, source_node=connection.node_id)
                         payload = {"request_id": message.id, "success": result.success, "status": result.status, "message": result.message, "data": result.data, "error": result.error_code}
                     except ProtocolValidationError as exc:
                         payload = {"request_id": message.id, "success": False, "status": "denied", "message": str(exc), "data": {}, "error": exc.code}
                     reply = ProtocolMessage(MessageType.COMMAND_RESULT, primary.node_id, connection.node_id, payload, correlation_id=message.correlation_id)
                     await self._send(websocket, connection, reply)
+                elif message.type is MessageType.COMMAND_CONFIRM:
+                    payload = await asyncio.to_thread(self._confirm_command, message, connection)
+                    await self._send(websocket, connection, ProtocolMessage(MessageType.COMMAND_RESULT, primary.node_id, connection.node_id, payload, correlation_id=message.correlation_id))
+                elif message.type is MessageType.ALARM_STOP:
+                    self._require(connection, "alarm", message)
+                    text = await asyncio.to_thread(self.alarm.stop, self._name(connection)) if self.alarm else "O alarme não está disponível."
+                    payload = {"request_id": message.id, "success": bool(self.alarm), "status": "completed", "message": text, "data": {}, "error": None}
+                    await self._send(websocket, connection, ProtocolMessage(MessageType.COMMAND_RESULT, primary.node_id, connection.node_id, payload, correlation_id=message.correlation_id))
+                elif message.type is MessageType.CAMERA_START:
+                    if camera and not camera.done():
+                        continue
+                    refusal = self._camera_refusal(connection)
+                    if refusal:
+                        await self._send_camera_status(websocket, connection, primary, False, refusal)
+                        continue
+                    camera = asyncio.create_task(self._share_camera(websocket, connection, primary))
+                elif message.type is MessageType.CAMERA_STOP:
+                    if camera and not camera.done():
+                        camera.cancel()
+                        await asyncio.gather(camera, return_exceptions=True)
+                        await self._send_camera_status(websocket, connection, primary, False, "Câmera encerrada.")
                 elif message.type is MessageType.CHAT_REQUEST:
                     if not connection.authenticated or not self.device_security.authorize(connection.node_id, "send_commands"):
                         raise ProtocolValidationError("PERMISSION_DENIED", "Node lacks chat permission")
@@ -210,7 +317,7 @@ class WebSocketNodeServer:
                     if not connection.authenticated or not self.notifications:
                         raise ProtocolValidationError("PERMISSION_DENIED", "Notification action is unavailable")
                     action = message.payload["action"]
-                    if action == "Confirmar" and not self.device_security.authorize(connection.node_id, "confirm_critical"):
+                    if action == "Confirmar" and not self._may_confirm(connection, self._pending_skill(self.notifications.confirmation_id(message.payload["notification_id"]))):
                         raise ProtocolValidationError("PERMISSION_DENIED", "Node cannot confirm critical actions")
                     await asyncio.to_thread(self.notifications.act, message.payload["notification_id"], connection.node_id, action)
                 elif message.type is MessageType.SESSION_HANDOFF:
@@ -230,6 +337,9 @@ class WebSocketNodeServer:
         except (ProtocolValidationError, ValueError, KeyError, PermissionError) as exc:
             self.errors += 1
             connection.errors += 1
+            if isinstance(exc, PermissionError) and not connection.authenticated and self.device_security:
+                blocked = self.guard.fail(remote)
+                self._log("refused", "Tentativa de conexão recusada." + (" Endereço bloqueado por 15 minutos." if blocked else ""), connection, alert=blocked)
             error = exc if isinstance(exc, ProtocolValidationError) else ProtocolValidationError("INVALID_NODE", "Node handshake is invalid")
             request = locals().get("hello") or ProtocolMessage(MessageType.ERROR, connection.node_id or "unknown", "primary", {})
             try:
@@ -241,14 +351,109 @@ class WebSocketNodeServer:
         except ConnectionClosed:
             pass
         finally:
-            if chat and not chat.done():
-                chat.cancel()
+            for task in (chat, camera):
+                if task and not task.done():
+                    task.cancel()
             connection.status = ConnectionStatus.CLOSED
-            if connection.node_id and self.node_manager.get(connection.node_id):
+            replaced = any(item.node_id == connection.node_id and item.status is ConnectionStatus.ESTABLISHED for item in list(self.connections.values()))
+            if connection.node_id and self.node_manager.get(connection.node_id) and not replaced:
                 self.node_manager.update_status(connection.node_id, NodeStatus.DISCONNECTED)
             with self._lock:
                 self._sockets.pop(connection.connection_id, None)
+                closed = [key for key, item in self.connections.items() if item.status is ConnectionStatus.CLOSED]
+                for key in closed[:-KEPT_CLOSED_CONNECTIONS]:
+                    del self.connections[key]
             self._emit(EventType.TRANSPORT_CONNECTION_CLOSED, connection.to_dict())
+
+    # Remote control ------------------------------------------------------------------
+
+    def _name(self, connection: NodeConnection) -> str:
+        node = self.node_manager.get(connection.node_id) if connection.node_id else None
+        return node.name[:40] if node else "Dispositivo desconhecido"
+
+    def _log(self, action: str, message: str, connection: NodeConnection, alert: bool = False) -> None:
+        if self.audit:
+            self.audit.write(action, message, node=connection.node_id, address=connection.remote_address, alert=alert)
+
+    def _allowed(self, connection: NodeConnection, permission: str) -> bool:
+        if not self.device_security:
+            # Local token mode: the command gateway checks the token itself.
+            return connection.authenticated or permission == "send_commands"
+        return connection.authenticated and self.device_security.authorize(connection.node_id, permission)
+
+    def _require(self, connection: NodeConnection, permission: str, message: ProtocolMessage) -> None:
+        if not self._allowed(connection, permission):
+            self._log("denied", f"{self._name(connection)} pediu {message.type.value} sem permissão.", connection)
+            raise ProtocolValidationError("PERMISSION_DENIED", "Este celular não tem permissão para isso. Libere no computador.")
+
+    def _pending_skill(self, confirmation_id: str | None) -> str | None:
+        pending = self.brain.pending_confirmation(confirmation_id) if self.brain and confirmation_id else None
+        return pending.skill_id if pending else None
+
+    def _may_confirm(self, connection: NodeConnection, skill_id: str | None) -> bool:
+        special = SKILL_PERMISSIONS.get(skill_id or "")
+        return self._allowed(connection, "confirm_critical") or bool(special and self._allowed(connection, special))
+
+    def _confirm_command(self, message: ProtocolMessage, connection: NodeConnection) -> dict[str, Any]:
+        def answer(success, status, text, error=None):
+            return {"request_id": message.id, "success": success, "status": status, "message": text, "data": {}, "error": error}
+
+        pending = self.brain.pending_confirmation(message.payload["confirmation_id"]) if self.brain else None
+        # A phone confirms only what it asked for itself.
+        if pending is None or pending.source_node != connection.node_id:
+            return answer(False, "denied", "Essa confirmação expirou. Peça de novo.", "CONFIRMATION_EXPIRED")
+        if not message.payload["approve"]:
+            self.brain.cancel_confirmation(pending.id)
+            return answer(True, "cancelled", "Ação cancelada.")
+        if not self._may_confirm(connection, pending.skill_id):
+            return answer(False, "denied", "Este celular não tem permissão para confirmar essa ação.", "PERMISSION_DENIED")
+        self._log("confirmed", f"{self._name(connection)} confirmou {pending.skill_id}.", connection, alert=True)
+        result = self.brain.confirm(pending, source="trusted_node")
+        return answer(result.success, result.status, result.message, result.error_code)
+
+    def _camera_refusal(self, connection: NodeConnection) -> str | None:
+        if not self._allowed(connection, "camera"):
+            self._log("denied", f"{self._name(connection)} pediu a câmera sem permissão.", connection)
+            return "Este celular não tem permissão para ver a câmera. Libere no computador."
+        if not getattr(getattr(self.brain, "vision", None), "stream", None):
+            return "A câmera não está disponível no computador."
+        context = getattr(self.brain, "context", None)
+        if context and context.get("current_mode") == "PRIVACY":
+            return "O computador está no modo Privacidade, que não compartilha a câmera."
+        return None
+
+    async def _share_camera(self, websocket, connection, primary) -> None:
+        name = self._name(connection)
+        settings = self.camera_config
+        feed = CameraFeed(self.brain.vision.stream, websocket, f"celular {name}", fps=float(settings["fps"]), width=int(settings["width"]),
+                          quality=int(settings["quality"]), max_seconds=float(settings["max_seconds"]))
+        self._feeds[connection.connection_id] = feed
+        self._log("camera_started", f"{name} começou a ver a câmera.", connection, alert=True)
+        try:
+            await self._send_camera_status(websocket, connection, primary, True, "Câmera ao vivo.")
+            reason = await feed.run()
+            await self._send_camera_status(websocket, connection, primary, False, reason)
+        except ConnectionClosed:
+            pass
+        finally:
+            self._feeds.pop(connection.connection_id, None)
+            self._log("camera_stopped", f"{name} parou de ver a câmera.", connection)
+
+    async def _send_camera_status(self, websocket, connection, primary, active: bool, text: str) -> None:
+        await self._send(websocket, connection, ProtocolMessage(MessageType.CAMERA_STATUS, primary.node_id, connection.node_id, {"active": active, "message": text}))
+
+    async def _close_node(self, node_id: str, reason: str, keep: str | None = None) -> None:
+        with self._lock:
+            targets = [(self.connections[key], socket) for key, socket in self._sockets.items() if self.connections[key].node_id == node_id and key != keep]
+        for connection, socket in targets:
+            connection.status = ConnectionStatus.CLOSED
+            # The old network may be gone; its goodbye must not hold the new connection.
+            asyncio.create_task(socket.close(code=1008, reason=reason))
+
+    def disconnect_node(self, node_id: str) -> None:
+        """Cut a device at once, for example when it is revoked."""
+        if self._thread and self._thread.is_alive():
+            asyncio.run_coroutine_threadsafe(self._close_node(node_id, "access removed"), self._loop).result(3)
 
     async def _answer_chat(self, websocket, connection, primary, message, session) -> None:
         try:
@@ -370,7 +575,7 @@ class WebSocketNodeServer:
     def diagnostics(self) -> dict[str, Any]:
         with self._lock:
             active = sum(item.status in {ConnectionStatus.ESTABLISHED, ConnectionStatus.DEGRADED} for item in self.connections.values())
-        return {"status": "ONLINE" if self._thread and self._thread.is_alive() and self._server else "OFFLINE", "connections": active, "known_connections": len(self.connections), "messages_received": self.messages_received, "messages_sent": self.messages_sent, "errors": self.errors, "reconnects": self.reconnects,
+        return {"status": "ONLINE" if self._thread and self._thread.is_alive() and self._server else "OFFLINE", "connections": active, "known_connections": len(self.connections), "messages_received": self.messages_received, "messages_sent": self.messages_sent, "errors": self.errors, "reconnects": self.reconnects, "remote_enabled": self._remote_enabled, "remote_address": self.remote_address,
                 "sessions": self.sessions.diagnostics() if self.sessions else {},
                 "notifications": self.notifications.diagnostics() if self.notifications else {}}
 
@@ -389,9 +594,12 @@ class WebSocketNodeServer:
         with self._lock:
             sockets = list(self._sockets.values())
         await asyncio.gather(*(socket.close(code=1001, reason="server shutdown") for socket in sockets), return_exceptions=True)
-        if self._server:
-            self._server.close()
-            await self._server.wait_closed()
+        self._remote_task.cancel()
+        for server in (self._server, self._remote_server):
+            if server:
+                server.close()
+                await server.wait_closed()
+        self._remote_server, self.remote_address = None, None
 
     def _emit(self, event_type, payload: dict[str, Any]) -> None:
         if self.event_bus:

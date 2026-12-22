@@ -39,6 +39,14 @@ class DeviceIdentity:
         return base64.urlsafe_b64encode(self.private_key.sign(challenge)).decode("ascii")
 
 
+def valid_public_identity(public_identity: str) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.urlsafe_b64decode(public_identity))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
 def verify_signature(public_identity: str, challenge: bytes, signature: str) -> bool:
     try:
         key = Ed25519PublicKey.from_public_bytes(base64.urlsafe_b64decode(public_identity))

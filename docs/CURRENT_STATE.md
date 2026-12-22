@@ -1,6 +1,15 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 7 da reconstrução (nova janela).
+Atualizado em 22/12/2026, na fase 8 da reconstrução (acesso remoto).
+
+## Mudanças da fase 8
+
+- Janela para parear, dar permissões e remover celulares. Antes, o pareamento só existia por dentro do código.
+- Acesso fora de casa pelo Tailscale, desligado por padrão.
+- Câmera ao vivo, bloqueio, desligamento e alarme para o app, com permissões separadas e registro local.
+- Corrigido: um celular pareado conseguia abrir o pareamento de outros aparelhos.
+- Corrigido: ao trocar de rede, o celular ficava recusado até a conexão antiga expirar.
+- Detalhes e o que falta testar em `docs/REMOTE.md`.
 
 ## Mudanças da fase 7
 

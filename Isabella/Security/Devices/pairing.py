@@ -14,7 +14,7 @@ import uuid
 from Isabella.Core.config import ConfigurationError, PROJECT_ROOT
 from Isabella.Events import EventType
 from .credentials import CredentialStore
-from .identity import verify_signature
+from .identity import valid_public_identity, verify_signature
 from .models import DeviceRecord, PairingRequest, PairingState, utc_now
 
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "device_security.json"
@@ -52,6 +52,17 @@ class DevicePairingManager:
     def pairing_open(self) -> bool:
         return time() < self._window_until
 
+    @property
+    def seconds_left(self) -> int:
+        return max(0, round(self._window_until - time()))
+
+    def stop_pairing(self) -> None:
+        self._window_until = 0.0
+
+    def pending(self) -> list[PairingRequest]:
+        with self._lock:
+            return [item for item in self._pending.values() if not item.used and not item.expired]
+
     def start_pairing(self) -> dict[str, Any]:
         self._window_until = time() + float(self.config["pairing_window_seconds"])
         self._emit(EventType.PAIRING_STARTED, {"expires_in_seconds": self.config["pairing_window_seconds"]})
@@ -64,6 +75,13 @@ class DevicePairingManager:
         if self.store.get(node_id):
             self._fail("known_node", node_id)
             raise PermissionError("Known Node cannot start a new pairing")
+        if not valid_public_identity(public_identity):
+            self._fail("invalid_identity", node_id)
+            raise PermissionError("Public identity is invalid")
+        with self._lock:
+            waiting = [item for item in self._pending.values() if not item.used and not item.expired]
+            if len(waiting) >= int(self.config.get("max_pending_requests", 3)):
+                raise PermissionError("Too many pairing requests")
         code = f"{secrets.randbelow(1_000_000):06d}"
         now = utc_now()
         request = PairingRequest(uuid.uuid4().hex, node_id, public_identity,
@@ -124,6 +142,25 @@ class DevicePairingManager:
     def authorize(self, node_id: str, permission: str) -> bool:
         record = self.store.get(node_id)
         return bool(record and record.trust_status is PairingState.TRUSTED and permission in record.permissions)
+
+    def set_permissions(self, node_id: str, permissions) -> DeviceRecord:
+        record = self.store.get(node_id)
+        if not record or record.trust_status is not PairingState.TRUSTED:
+            raise PermissionError("Only a trusted Node has permissions")
+        record.permissions = tuple(sorted(set(permissions) & set(self.available_permissions)))
+        self.store.save(record)
+        return record
+
+    @property
+    def available_permissions(self) -> tuple[str, ...]:
+        return (*self.config["default_permissions"], *self.config.get("elevated_permissions", ()))
+
+    def forget(self, node_id: str) -> None:
+        """Remove a revoked device, so the same phone may ask to pair again."""
+        record = self.store.get(node_id)
+        if record and record.trust_status is PairingState.TRUSTED:
+            raise PermissionError("Revoke the Node before forgetting it")
+        self.store.delete(node_id)
 
     def revoke_node(self, node_id: str) -> DeviceRecord:
         record = self.store.get(node_id)

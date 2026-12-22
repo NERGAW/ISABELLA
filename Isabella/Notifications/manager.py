@@ -94,6 +94,15 @@ class NotificationManager:
         if valid: self._emit(EventType.NOTIFICATION_ACKNOWLEDGED, notification, {"node_id": node_id})
         return valid
 
+    def confirmation_id(self, notification_id: str) -> str | None:
+        item = self._find(notification_id)
+        return item.metadata.get("confirmation_id") if item else None
+
+    def broadcast(self, title: str, message: str, node_ids, *, source: str = "security") -> None:
+        """Urgent notice for several devices; whoever is offline receives it on return."""
+        for node_id in node_ids:
+            self.create(Notification(NotificationType.WARNING, title, message, source, priority=3, target_node=node_id))
+
     def act(self, notification_id: str, node_id: str, action: str):
         notification = self._find(notification_id)
         if not notification or notification.expired or notification.target_node != node_id or action not in notification.actions:

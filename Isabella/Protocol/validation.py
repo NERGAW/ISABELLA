@@ -104,6 +104,18 @@ def validate_message(message: ProtocolMessage, *, available_capabilities: set[st
     elif message.type is MessageType.NOTIFICATION_ACTION:
         if set(message.payload) != {"notification_id", "action"} or message.payload["action"] not in {"Confirmar", "Cancelar", "Abrir", "Dispensar"}:
             raise ProtocolValidationError("INVALID_NOTIFICATION_ACTION", "Notification action is invalid")
+    elif message.type is MessageType.COMMAND_CONFIRM:
+        if set(message.payload) != {"confirmation_id", "approve"} or not isinstance(message.payload["confirmation_id"], str) or not isinstance(message.payload["approve"], bool):
+            raise ProtocolValidationError("INVALID_CONFIRMATION", "Command confirmation is invalid")
+    elif message.type in {MessageType.CAMERA_START, MessageType.CAMERA_STOP, MessageType.ALARM_STOP}:
+        if message.payload:
+            raise ProtocolValidationError("INVALID_PAYLOAD", "This request takes no arguments")
+    elif message.type is MessageType.CAMERA_ACK:
+        if set(message.payload) != {"frame"} or type(message.payload["frame"]) is not int or message.payload["frame"] < 0:
+            raise ProtocolValidationError("INVALID_CAMERA_ACK", "Camera acknowledgement is invalid")
+    elif message.type is MessageType.CAMERA_STATUS:
+        if set(message.payload) != {"active", "message"} or not isinstance(message.payload["active"], bool) or not isinstance(message.payload["message"], str):
+            raise ProtocolValidationError("INVALID_CAMERA_STATUS", "Camera status is invalid")
     elif message.type is MessageType.SESSION_HANDOFF:
         if set(message.payload) != {"session_id", "target_node"}:
             raise ProtocolValidationError("INVALID_HANDOFF", "Session handoff is invalid")

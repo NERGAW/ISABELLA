@@ -30,6 +30,9 @@ class InterfaceController(QObject):
     camera_changed = Signal(object)
     gestures_changed = Signal(object)
     skill_finished = Signal(object)
+    remote_activity = Signal(object)
+    alarm_changed = Signal(bool)
+    _refresh_alarm = Signal()
     _refresh_camera = Signal()
     _refresh_gestures = Signal()
     voice_awaiting_received = Signal(bool)
@@ -60,6 +63,7 @@ class InterfaceController(QObject):
         self.tts_speaking_received.connect(self.set_tts_speaking)
         self.voice_awaiting_received.connect(self._set_voice_awaiting)
         self._refresh_camera.connect(self._publish_camera)
+        self._refresh_alarm.connect(lambda: self.alarm_changed.emit(self.brain.alarm.active))
         self._refresh_gestures.connect(self._publish_gestures)
         if self.event_bus:
             self.event_bus.subscribe("tts.*", self._on_tts_event)
@@ -68,6 +72,8 @@ class InterfaceController(QObject):
             self.event_bus.subscribe("research.*", self._on_research_event)
             self.event_bus.subscribe(EventType.SKILL_COMPLETED.value, self._on_skill_finished)
             self.event_bus.subscribe(EventType.SKILL_FAILED.value, self._on_skill_finished)
+            self.event_bus.subscribe(EventType.REMOTE_ACTIVITY.value, self._on_remote_activity)
+            self.event_bus.subscribe(EventType.ALARM_CHANGED.value, self._on_alarm_changed)
             self.event_bus.subscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
             self.event_bus.subscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
 
@@ -99,6 +105,12 @@ class InterfaceController(QObject):
         if self._actuator is None:
             self._actuator = Actuator(lambda output: apply_output(self.brain.registry, output, "hud"))
         self._actuator.submit(Output(control, value))
+
+    def _on_remote_activity(self, event) -> None:
+        self.remote_activity.emit(dict(event.payload))
+
+    def _on_alarm_changed(self, _event) -> None:
+        self._refresh_alarm.emit()
 
     def _on_camera_usage(self, event) -> None:
         self._refresh_camera.emit()
@@ -360,6 +372,8 @@ class InterfaceController(QObject):
             self.event_bus.unsubscribe("research.*", self._on_research_event)
             self.event_bus.unsubscribe(EventType.SKILL_COMPLETED.value, self._on_skill_finished)
             self.event_bus.unsubscribe(EventType.SKILL_FAILED.value, self._on_skill_finished)
+            self.event_bus.unsubscribe(EventType.REMOTE_ACTIVITY.value, self._on_remote_activity)
+            self.event_bus.unsubscribe(EventType.ALARM_CHANGED.value, self._on_alarm_changed)
             self.event_bus.unsubscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
             self.event_bus.unsubscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
         if self._actuator:

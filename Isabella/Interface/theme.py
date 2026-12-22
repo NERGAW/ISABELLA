@@ -59,6 +59,11 @@ QPushButton:focus {{ border-color:{CYAN}; }}
 QPushButton:checked, QFrame#panel QPushButton:checked {{ background:#14404C; border-color:{CYAN}; color:#E9FBFE; }}
 QPushButton#send, QFrame#panel QPushButton#send {{ background:{CYAN}; border-color:{CYAN}; color:#062127; }}
 QPushButton:disabled, QFrame#panel QPushButton:disabled, QPlainTextEdit:disabled {{ color:#56677A; background:#121A24; border-color:{LINE}; }}
+QLineEdit, QSpinBox, QFrame#panel QLineEdit, QFrame#panel QSpinBox {{ background:#0C121A; border:1px solid {LINE}; border-radius:7px; padding:6px 8px; }}
+QLineEdit:focus, QSpinBox:focus {{ border-color:{CYAN}; }}
+QTabWidget::pane {{ border:none; }} QTabBar::tab {{ background:transparent; border:none; border-bottom:2px solid transparent; padding:8px 16px; color:{MUTED}; }} QTabBar::tab:selected {{ color:{TEXT}; border-bottom:2px solid {CYAN}; }}
+QCheckBox {{ spacing:8px; }} QCheckBox::indicator {{ width:14px; height:14px; border:1px solid #4A5F77; border-radius:4px; background:#0C121A; }}
+QCheckBox::indicator:checked {{ background:{CYAN}; border-color:{CYAN}; }} QCheckBox:focus {{ color:{CYAN}; }}
 QSlider::groove:horizontal {{ height:6px; background:#1A2532; border-radius:3px; }}
 QSlider::sub-page:horizontal {{ background:{CYAN}; border-radius:3px; }}
 QSlider::handle:horizontal {{ background:#E9FBFE; width:14px; margin:-4px 0; border-radius:7px; }}
