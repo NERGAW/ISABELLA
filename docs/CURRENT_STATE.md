@@ -1,6 +1,13 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 8 da reconstrução (acesso remoto).
+Atualizado em 22/12/2026, na fase 10 da reconstrução (validação).
+
+## Mudanças da fase 10
+
+- `python -m Isabella.Check` verifica o computador inteiro sem mudar nada.
+- Testes com mensagens danificadas, confirmações forjadas e credenciais copiadas contra o servidor real, e do programa completo ligando e desligando.
+- `docs/HOME_TESTS.md` lista o que só pode ser conferido no PC de casa.
+- Aviso aberto no GitHub: o Pillow 13.0.0 tem uma falha em `ImageMath`, ainda sem correção publicada. A ISABELLA não usa essa função.
 
 ## Mudanças da fase 8
 

@@ -7,6 +7,7 @@ Comece pelo [README principal](../README.md) para instalar e usar. Aqui estão o
 | Documento | Assunto |
 | --- | --- |
 | [Estado atual](CURRENT_STATE.md) | O que está pronto, mudanças recentes e limites |
+| [Roteiro de testes](HOME_TESTS.md) | O que conferir no PC de casa, fase por fase |
 | [Runtime](RUNTIME.md) | Início, encerramento e recuperação dos serviços |
 | [Eventos](EVENTS.md) | Comunicação interna entre os módulos |
 

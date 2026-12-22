@@ -241,7 +241,8 @@ Isabella/
 ├── Sessions/        continuidade da conversa
 ├── Notifications/   avisos para o celular
 ├── Events/          comunicação interna
-└── Diagnostics/     saúde dos sistemas
+├── Diagnostics/     saúde dos sistemas
+└── Check/           verificação do computador
 config/              ajustes em JSON
 docs/                documentação
 tests/               testes automatizados
@@ -274,12 +275,20 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 6:** controle por gestos com a webcam
 - [x] **Fase 7:** nova interface
 - [x] **Fase 8:** acesso remoto seguro e pareamento pela tela
-- [ ] **Fase 9:** webcam ao vivo, bloqueio, desligamento e alarme no app
-- [ ] **Fase 10:** validação final
+- [x] **Fase 9:** webcam ao vivo, bloqueio, desligamento e alarme no app
+- [ ] **Fase 10:** validação final. Os testes automáticos estão prontos; falta o [roteiro no PC de casa](docs/HOME_TESTS.md)
 
 ## App Android
 
-O aplicativo fica em um repositório separado, ainda privado. Ele tem chat, voz e notificações. A câmera, o bloqueio, o desligamento e o alarme chegam ao app na fase 9.
+O aplicativo fica em um repositório separado, ainda privado. Ele tem chat, voz e notificações. Também mostra a webcam ao vivo, bloqueia e desliga o PC, e controla o alarme.
+
+## Verificar o computador
+
+```powershell
+python -m Isabella.Check
+```
+
+Mostra se o Claude, o som, os monitores, a câmera, os gestos e o Tailscale estão prontos, sem mudar nada.
 
 ## Desenvolvimento
 
