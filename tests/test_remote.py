@@ -554,3 +554,15 @@ def test_other_sentences_never_start_the_alarm(text):
     except ValueError:
         return
     assert request is None or request.to_dict()["skill"] != "security.alarm_start"
+
+
+def test_the_complete_program_connects_phones_and_the_alarm():
+    """The other tests build the server by hand; this one uses the program as it starts."""
+    from Isabella.Runtime import ApplicationRuntime
+    program = ApplicationRuntime.from_config(mode="cli")
+    try:
+        assert program.start()
+        assert program.transport and program.transport.access and program.transport.server.alarm is program.alarm
+        assert program.transport.diagnostics()["status"] == "ONLINE"
+    finally:
+        program.shutdown()

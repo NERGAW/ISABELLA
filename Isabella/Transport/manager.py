@@ -60,7 +60,7 @@ class TransportManager:
             self.access = RemoteAccess(self.server, device_security, node_manager, audit=audit, state_file=state if state.is_absolute() else PROJECT_ROOT / state)
 
     @classmethod
-    def from_config(cls, *, node_manager, registry, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None, path: Path | None = None) -> "TransportManager":
+    def from_config(cls, *, node_manager, registry, event_bus=None, device_security=None, brain=None, sessions=None, notifications=None, alarm=None, audit=None, path: Path | None = None) -> "TransportManager":
         return cls(load_transport_config(path), node_manager=node_manager, registry=registry, event_bus=event_bus, device_security=device_security, brain=brain, sessions=sessions, notifications=notifications, alarm=alarm, audit=audit)
 
     def start(self) -> bool:
