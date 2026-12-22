@@ -30,11 +30,10 @@ class Context:
 class Vision:
     def __init__(self, camera=False):
         self.camera = camera
-        self.config = {"camera_enabled": camera}
+        self.config = {"camera_enabled": camera, "screen_capture_enabled": True}
 
     def health_check(self, check_camera=False):
-        assert not check_camera, "the camera must not open at startup"
-        return {"screen": True, "camera": None}
+        raise AssertionError("starting must not test cameras nor other programs")
 
 
 class LLM:
