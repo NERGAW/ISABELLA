@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import _ctypes
 import threading
 from typing import Any
 
 from .base import ParameterSpec, RiskLevel, SkillDefinition, SkillResult
+
+
+# Windows reports a missing output as COMError, a type that exists only there.
+AUDIO_ERRORS = (OSError, ImportError, AttributeError, *filter(None, [getattr(_ctypes, "COMError", None)]))
 
 
 class SpeakerVolume:
@@ -44,7 +49,7 @@ def create_audio_skills(volume=None) -> list[SkillDefinition]:
         def execute(arguments: dict[str, Any]) -> SkillResult:
             try:
                 return action(arguments)
-            except (OSError, ImportError, AttributeError):
+            except AUDIO_ERRORS:
                 return SkillResult(False, skill_id, "Não encontrei uma saída de áudio ativa no Windows.", error_code="AUDIO_UNAVAILABLE", status="failed")
         return execute
 
