@@ -28,6 +28,12 @@ Os resultados retornam por sinais Qt, preservando a responsividade. A conversa
 visível e o modelo em memória são limitados às 100 mensagens mais recentes.
 Ações críticas continuam exigindo confirmação explícita em uma caixa de diálogo.
 
+## Ícone perto do relógio
+
+Fechar a janela a esconde, e a ISABELLA continua ouvindo. O menu do ícone abre a janela, liga e desliga o microfone, ativa **Iniciar com o Windows** e encerra o programa. Abrir uma segunda cópia apenas mostra a janela da primeira.
+
+O início automático grava uma entrada em `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, só para o seu usuário, e a remove quando desligado.
+
 ## Estrutura
 
 - `hud.py`: janela, componentes e estilo visual centralizado.

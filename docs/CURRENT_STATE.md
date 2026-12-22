@@ -1,6 +1,13 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 4 da reconstrução (controle do computador).
+Atualizado em 22/12/2026, na fase 5 da reconstrução (voz contínua).
+
+## Mudanças da fase 5
+
+- Conversa contínua, despedidas e adaptação ao ruído da sala.
+- Ícone perto do relógio, início com o Windows e instância única.
+- Ações críticas pedem confirmação em voz alta e aceitam "sim" ou "não" falados.
+- `python -m Isabella.Voice` mede a palavra de ativação no ambiente real.
 
 ## Mudanças da fase 4
 

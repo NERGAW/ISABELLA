@@ -184,7 +184,7 @@ class IsabellaRuntime:
 class ApplicationRuntime(IsabellaRuntime):
     """Concrete lifecycle adapters shared by GUI and CLI entry points."""
 
-    def __init__(self, config: dict[str, Any], mode: str = "gui", qt_app=None) -> None:
+    def __init__(self, config: dict[str, Any], mode: str = "gui", qt_app=None, minimized: bool = False) -> None:
         if mode not in {"gui", "cli"}:
             raise ValueError("Runtime mode must be gui or cli")
         config = dict(config)
@@ -195,6 +195,8 @@ class ApplicationRuntime(IsabellaRuntime):
         super().__init__(config)
         self.mode = mode
         self.qt_app = qt_app
+        self.minimized = minimized
+        self.tray = None
         self.app = None
         self.brain = None
         self.controller = None
@@ -375,11 +377,34 @@ class ApplicationRuntime(IsabellaRuntime):
         self.controller.managed_by_runtime = True
         self.controller.control_center_requested.connect(self.open_control_center)
         self.window = IsabellaHUD(self.controller)
-        self.window.show()
+        self._start_tray()
+        if not (self.minimized and self.tray):
+            self.window.show()
         self.controller.start_services(start_backends=False, run_health_check=False)
         return True
 
+    def _start_tray(self):
+        from Isabella.Interface.tray import TrayIcon
+        if not TrayIcon.available():
+            return
+        self.tray = TrayIcon(self.controller, self.window)
+        self.tray.show_requested.connect(self.show_window)
+        self.tray.quit_requested.connect(self.qt_app.quit)
+        self.window.background = self.tray.explain_background
+        self.qt_app.setQuitOnLastWindowClosed(False)
+        self.tray.show()
+
+    def show_window(self):
+        if self.window:
+            self.window.showNormal()
+            self.window.raise_()
+            self.window.activateWindow()
+
     def _stop_hud(self):
+        if self.tray:
+            self.tray.hide()
+            self.window.background = None
+            self.tray = None
         if self.control_center:
             self.control_center.close()
         self.control_center = None
@@ -411,7 +436,7 @@ class ApplicationRuntime(IsabellaRuntime):
         self.control_center_controller = None
 
     def _health_hud(self):
-        return bool(self.window and self.window.isVisible())
+        return bool(self.window and (self.window.isVisible() or self.tray))
 
     def _voice_callback(self, command: str) -> None:
         if not self.accepting_commands:

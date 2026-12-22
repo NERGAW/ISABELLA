@@ -58,6 +58,9 @@ class IsabellaHUD(QMainWindow):
         super().__init__()
         self.controller = controller
         self._statuses: dict[str, QLabel] = {}
+        # Set while the notification-area icon exists: closing then only hides the window.
+        self.background = None
+        self._confirmation_dialog = None
         self._build()
         self._connect()
 
@@ -150,6 +153,8 @@ class IsabellaHUD(QMainWindow):
         self.controller.confirmation_required.connect(self.confirm_action)
         self.controller.backend_latency.connect(lambda value: self.latency.setText(f"Latência: {value:.0f} ms"))
         self.controller.context_changed.connect(self.set_context)
+        self.controller.confirmation_resolved.connect(self._close_confirmation)
+        self.controller.microphone_changed.connect(self._show_microphone)
         self.controller.diagnostics_received.connect(self.show_diagnostics)
 
     def _submit(self) -> None:
@@ -231,11 +236,28 @@ class IsabellaHUD(QMainWindow):
         confirm_button = dialog.addButton("Confirmar", QMessageBox.ButtonRole.AcceptRole)
         cancel_button = dialog.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
         dialog.setDefaultButton(cancel_button)
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        self._confirmation_dialog = dialog
         dialog.exec()
+        answered_here = self._confirmation_dialog is dialog
+        self._confirmation_dialog = None
+        if not answered_here:
+            return
         if dialog.clickedButton() is confirm_button:
             self.controller.confirm_critical(request)
         else:
             self.controller.cancel_critical()
+
+    def _close_confirmation(self) -> None:
+        """The user answered by voice while the dialog was open."""
+        dialog, self._confirmation_dialog = self._confirmation_dialog, None
+        if dialog:
+            dialog.close()
+
+    def _show_microphone(self, enabled: bool) -> None:
+        self.mic.blockSignals(True)
+        self.mic.setChecked(enabled)
+        self.mic.blockSignals(False)
 
     def show_diagnostics(self, report: dict) -> None:
         statuses = report.get("statuses", {})
@@ -261,6 +283,11 @@ class IsabellaHUD(QMainWindow):
         label.style().polish(label)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self.background:
+            event.ignore()
+            self.hide()
+            self.background()
+            return
         self.controller.shutdown()
         event.accept()
 

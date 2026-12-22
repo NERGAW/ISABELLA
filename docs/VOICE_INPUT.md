@@ -27,6 +27,20 @@ São aceitos os nomes de `wake_word_aliases` (`isabella`, `isabela`, `isabelle`,
 
 Dizer apenas "Isabella" abre uma janela de `command_window_seconds` (8 s). A ISABELLA responde com `wake_acknowledgement` e aceita a próxima fala como comando, sem repetir o nome. O tempo da própria resposta não consome a janela.
 
+### Conversa contínua
+
+Quando a resposta falada termina, a escuta fica aberta por `follow_up_seconds` (6 s), sem exigir o nome. Nesse período:
+
+- falas com confiança abaixo de `follow_up_min_confidence` são ignoradas, para não atender à televisão;
+- frases de `goodbye_phrases`, como "obrigado", encerram a conversa;
+- lembretes e avisos falados não abrem a escuta.
+
+Use `0` em `follow_up_seconds` para exigir o nome sempre.
+
+### Ruído do ambiente
+
+O limite de som sobe com o ruído médio da sala. Um som contínuo, como o de um ventilador, passa a ser tratado como fundo.
+
 ### Privacidade
 
 Fala sem a palavra de ativação é descartada: não vai para o Event Bus nem para o log. `debug_transcription` começa desligado; quando ligado, grava no log tudo o que o microfone transcreve.

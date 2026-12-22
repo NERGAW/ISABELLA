@@ -32,7 +32,8 @@ Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funciona
 
 | Área | O que faz |
 | --- | --- |
-| **Voz** | Atende por "Isabella", entende português e responde com voz feminina |
+| **Voz** | Atende por "Isabella", continua a conversa sem repetir o nome e responde com voz feminina |
+| **Segundo plano** | Fica no ícone perto do relógio, mesmo com a janela fechada, e pode iniciar com o Windows |
 | **Conversa** | Conversa com o Claude, lembrando o que foi dito, com um modelo local de reserva |
 | **Programas** | Abre e fecha os aplicativos cadastrados em `config/applications.json` |
 | **Som** | Aumenta, diminui ou silencia a saída em uso, seja soundbar ou headset |
@@ -103,7 +104,9 @@ Sem conexão ou sem limite, a ISABELLA avisa e passa a usar o modelo local.
 
 ## Como usar
 
-Diga o comando inteiro, ou diga só "Isabella", espere a resposta e fale em até 8 segundos.
+Diga o comando inteiro, ou diga só "Isabella", espere a resposta e fale em até 8 segundos. Depois que ela responde, você tem 6 segundos para continuar sem repetir o nome. Para encerrar, diga "obrigado" ou fique em silêncio.
+
+Fechar a janela não encerra a ISABELLA. Para sair, clique com o botão direito no ícone perto do relógio e escolha **Encerrar**.
 
 | Diga ou digite | Resultado |
 | --- | --- |
@@ -123,6 +126,7 @@ Outras formas de abrir:
 ```powershell
 python main.py --cli              # no terminal
 python main.py --control-center   # com o painel técnico
+python main.py --minimized        # direto no ícone perto do relógio
 ```
 
 ### Configuração
@@ -139,6 +143,14 @@ Os ajustes ficam em `config/`. Os mais usados:
 | `modes.json` | Regras de cada modo |
 
 Para ver os microfones disponíveis, use `python -m Isabella.Voice.audio --list-devices`.
+
+### Testar a voz
+
+```powershell
+python -m Isabella.Voice
+```
+
+Ela pede que você diga o nome 20 vezes e mostra quantas reconheceu e o que ouviu nas falhas.
 
 ### Testar os monitores
 
@@ -228,7 +240,7 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 2:** estabilização, correções e testes automáticos
 - [x] **Fase 3:** integração com o Claude e pesquisa com fontes
 - [x] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
-- [ ] **Fase 5:** conversa contínua e ícone na bandeja
+- [x] **Fase 5:** conversa contínua e ícone na bandeja
 - [ ] **Fase 6:** controle por gestos com a webcam
 - [ ] **Fase 7:** nova interface
 - [ ] **Fase 8:** acesso remoto seguro e pareamento pela tela

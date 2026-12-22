@@ -23,6 +23,9 @@ class InterfaceController(QObject):
     context_changed = Signal(object)
     diagnostics_received = Signal(object)
     control_center_requested = Signal()
+    confirmation_resolved = Signal()
+    microphone_changed = Signal(bool)
+    voice_awaiting_received = Signal(bool)
 
     def __init__(self, app, brain, message_limit: int = 100) -> None:
         super().__init__()
@@ -47,9 +50,11 @@ class InterfaceController(QObject):
             diagnostics.bind(app=app, brain=brain, controller=self, event_bus=self.event_bus)
         self.voice_command_received.connect(self.submit_voice_text)
         self.tts_speaking_received.connect(self.set_tts_speaking)
+        self.voice_awaiting_received.connect(self._set_voice_awaiting)
         if self.event_bus:
             self.event_bus.subscribe("tts.*", self._on_tts_event)
             self.event_bus.subscribe("vision.*", self._on_vision_event)
+            self.event_bus.subscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.subscribe("research.*", self._on_research_event)
 
     def _on_tts_event(self, event) -> None:
@@ -61,6 +66,16 @@ class InterfaceController(QObject):
             self.tts_speaking_received.emit(False)
         status = "ERROR" if event.type == EventType.TTS_FAILED.value else "ONLINE"
         self.subsystem_changed.emit("VOICE OUTPUT", status)
+
+    def _on_voice_awaiting(self, event) -> None:
+        self.voice_awaiting_received.emit(bool(event.payload.get("awaiting")))
+
+    @Slot(bool)
+    def _set_voice_awaiting(self, awaiting: bool) -> None:
+        if awaiting and not self.busy:
+            self.set_state(UIState.LISTENING)
+        elif self.state is UIState.LISTENING:
+            self.set_state(UIState.IDLE)
 
     def _on_vision_event(self, event) -> None:
         status = "ERROR" if event.type == EventType.VISION_CAPTURE_FAILED.value else "ONLINE"
@@ -185,6 +200,7 @@ class InterfaceController(QObject):
             if request:
                 self._pending_confirmation = request
                 self._set_busy(False)
+                self.app.speak("Preciso da sua confirmação. Posso continuar?")
                 self.confirmation_required.emit(request)
         else:
             try:
@@ -202,6 +218,7 @@ class InterfaceController(QObject):
         self._set_busy(True)
         self.set_state(UIState.EXECUTING)
         self._pending_confirmation = None
+        self.confirmation_resolved.emit()
         worker = FunctionWorker(self.brain.confirm, request, source)
         worker.signals.result.connect(self._handle_confirmation_result)
         worker.signals.error.connect(self._handle_error)
@@ -219,6 +236,7 @@ class InterfaceController(QObject):
         if self._pending_confirmation:
             self.brain.cancel_confirmation(self._pending_confirmation.id)
             self._pending_confirmation = None
+            self.confirmation_resolved.emit()
         self.add_message(MessageRole.SYSTEM, "Ação crítica cancelada.", MessageType.STATUS)
         self.app.speak("Ação cancelada.")
         self.set_state(UIState.IDLE)
@@ -275,10 +293,11 @@ class InterfaceController(QObject):
 
     def toggle_microphone(self, enabled: bool) -> None:
         self.microphone_enabled = enabled
+        self.microphone_changed.emit(enabled)
         if self.app.voice_listener:
             self.app.voice_listener.set_microphone_enabled(enabled)
         self.update_subsystem("VOICE INPUT", "ONLINE" if enabled else "OFFLINE")
-        self.set_state(UIState.LISTENING if enabled else UIState.IDLE)
+        self.set_state(UIState.IDLE)
 
     set_microphone_enabled = toggle_microphone
 
@@ -291,6 +310,7 @@ class InterfaceController(QObject):
         if self.event_bus:
             self.event_bus.unsubscribe("tts.*", self._on_tts_event)
             self.event_bus.unsubscribe("vision.*", self._on_vision_event)
+            self.event_bus.unsubscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.unsubscribe("research.*", self._on_research_event)
         self.thread_pool.clear()
         self.thread_pool.waitForDone(5000)

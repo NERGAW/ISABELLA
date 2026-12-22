@@ -35,6 +35,7 @@ def list_input_devices() -> list[dict[str, Any]]:
 
 class AudioRecorder:
     STALLED_STREAM_SECONDS = 3.0
+    MAXIMUM_THRESHOLD = 0.08
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.sample_rate = int(config["sample_rate"])
@@ -42,6 +43,12 @@ class AudioRecorder:
         self.timeout = float(config["command_timeout_seconds"])
         self.speech_threshold = float(config.get("speech_threshold", 0.015))
         self.silence_duration = float(config.get("silence_duration_seconds", 0.8))
+        self._noise = 0.0
+
+    @property
+    def current_threshold(self) -> float:
+        """Rise with the room noise, so a fan or a computer cooler is not taken as speech."""
+        return max(self.speech_threshold, min(self._noise * 2.5, self.MAXIMUM_THRESHOLD))
 
     @staticmethod
     def _resolve_device(selection: int | str | None) -> int | str | None:
@@ -113,7 +120,7 @@ class AudioRecorder:
                         continue
                     last_block = monotonic()
                     energy = float(np.sqrt(np.mean(np.square(block))))
-                    if energy >= self.speech_threshold:
+                    if energy >= self.current_threshold:
                         if not speech_started:
                             captured.extend(pre_roll)
                             speech_started = True
@@ -126,8 +133,12 @@ class AudioRecorder:
                             break
                     else:
                         pre_roll.append(block)
+                        self._noise = energy if not self._noise else self._noise * 0.95 + energy * 0.05
         except sd.PortAudioError as exc:
             raise AudioDeviceError(f"Unable to capture microphone audio: {exc}") from exc
+        if speech_started and monotonic() - speech_started_at >= self.timeout:
+            # Sound that never paused is a new background noise, not a sentence.
+            self._noise = float(np.median([np.sqrt(np.mean(np.square(block))) for block in captured]))
         return np.concatenate(captured).astype(np.float32) if captured else np.empty(0, dtype=np.float32)
 
     def record_duration(self, seconds: float) -> np.ndarray:

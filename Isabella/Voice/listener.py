@@ -13,10 +13,11 @@ import numpy as np
 from .audio import AudioDeviceError, AudioRecorder
 from .models import load_voice_config
 from .stt import FasterWhisperSTT, STTError
-from .wakeword import WakeWordDetector
+from .wakeword import WakeWordDetector, normalize_transcription
 
 
 LOGGER = logging.getLogger("VOICE")
+ANSWER_LIMIT_SECONDS = 180
 
 
 class ListenerState(str, Enum):
@@ -60,6 +61,10 @@ class VoiceListener:
         # Until this moment, speech without the wake word is accepted as the command.
         self._command_deadline: float | None = None
         self._window_lock = threading.Lock()
+        self.follow_up_seconds = float(config.get("follow_up_seconds", 0))
+        self.follow_up_confidence = float(config.get("follow_up_min_confidence", 0.45))
+        self._goodbyes = frozenset(normalize_transcription(item) for item in config.get("goodbye_phrases", ()))
+        self._answer_expected_until = 0.0
 
     @classmethod
     def from_config(cls, callback: Callable[[str], object]) -> "VoiceListener":
@@ -119,6 +124,8 @@ class VoiceListener:
             try:
                 audio, capture_started = self._audio_queue.get(timeout=0.2)
             except Empty:
+                if not self._speech_paused:
+                    self._expire_command_window(perf_counter() - 1.0)
                 continue
             try:
                 self.state = ListenerState.TRANSCRIBING
@@ -140,11 +147,19 @@ class VoiceListener:
                 if command.wake_word_detected:
                     command_text = command.command_text
                 elif self._spoken_inside_window(capture_started):
+                    if transcription.confidence is not None and transcription.confidence < self.follow_up_confidence:
+                        continue  # Probably a television or a distant conversation.
+                    if command.normalized_text in self._goodbyes:
+                        self._close_command_window()
+                        self._answer_expected_until = 0.0
+                        continue
                     command_text = command.normalized_text
                 else:
                     # Speech not addressed to ISABELLA is dropped: never published, never logged.
                     continue
                 self._close_command_window()
+                # When the spoken answer ends, the user may go on without repeating the name.
+                self._answer_expected_until = perf_counter() + ANSWER_LIMIT_SECONDS
                 if self.event_bus:
                     from Isabella.Events import EventType
                     self.event_bus.emit(
@@ -185,6 +200,7 @@ class VoiceListener:
         with self._window_lock:
             self._command_deadline = perf_counter() + self.command_window_seconds
         LOGGER.info("command window opened")
+        self._announce_window(True)
         if self.on_wake:
             try:
                 self.on_wake()
@@ -193,7 +209,21 @@ class VoiceListener:
 
     def _close_command_window(self) -> None:
         with self._window_lock:
-            self._command_deadline = None
+            was_open, self._command_deadline = self._command_deadline is not None, None
+        if was_open:
+            self._announce_window(False)
+
+    def _expire_command_window(self, now: float) -> None:
+        with self._window_lock:
+            expired = self._command_deadline is not None and now > self._command_deadline
+        # Speech that began in time may still be in the queue waiting for transcription.
+        if expired and self._audio_queue.empty() and self.state is not ListenerState.TRANSCRIBING:
+            self._close_command_window()
+
+    def _announce_window(self, awaiting: bool) -> None:
+        if self.event_bus:
+            from Isabella.Events import EventType
+            self.event_bus.emit(EventType.VOICE_AWAITING, "voice", {"awaiting": awaiting})
 
     def _spoken_inside_window(self, capture_started: float) -> bool:
         with self._window_lock:
@@ -219,10 +249,18 @@ class VoiceListener:
 
     def resume_after_speech(self) -> None:
         self._speech_paused = False
+        now = perf_counter()
+        opened = False
         with self._window_lock:
             # The acknowledgement itself must not consume the user's time to speak.
             if self._command_deadline is not None:
-                self._command_deadline = perf_counter() + self.command_window_seconds
+                self._command_deadline = now + self.command_window_seconds
+            elif self.follow_up_seconds and now < self._answer_expected_until:
+                self._command_deadline = now + self.follow_up_seconds
+                self._answer_expected_until = 0.0
+                opened = True
+        if opened:
+            self._announce_window(True)
         if not self._manual_paused:
             self._pause_event.clear()
         if not self._stop_event.is_set() and self.state != ListenerState.ERROR:
