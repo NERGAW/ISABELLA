@@ -85,10 +85,10 @@ class Home:
         self.nodes = NodeManager(node_config(tmp_path), brain=None, registry=NodeRegistry(), device_security=self.devices)
         self.nodes.start()
         self.brain.context = SimpleNamespace(get=lambda name, default=None: self.mode if name == "current_mode" else default)
-        self.alarm = make_alarm(tmp_path, audit=self.audit, notify=lambda title, text: self.access.notify_all(title, text))
+        self.alarm = make_alarm(tmp_path, audit=self.audit, event_bus=self.bus, notify=lambda title, text: self.access.notify_all(title, text))
         for definition in (*create_alarm_skills(self.alarm), *create_node_security_skills(self.nodes, self.devices)):
             self.registry.register(definition)
-        settings = ws_config(tmp_path, **ws)
+        settings = ws_config(tmp_path, **{"event_allowlist": ["alarm.changed"], **ws})
         self.server = WebSocketNodeServer(
             settings, node_manager=self.nodes, registry=self.registry, authentication=TokenAuthentication(Path(settings["token_file"]), True),
             rate_limiter=RateLimiter(settings["rate_limit"], 60), device_security=self.devices, brain=self.brain, sessions=SessionManager(),
@@ -96,6 +96,7 @@ class Home:
         )
         assert self.server.start()
         self.notifications.bind_sender(self.server.send_notification)
+        self.bus.subscribe("alarm.changed", self.server.broadcast_event)
         self.access = RemoteAccess(self.server, self.devices, self.nodes, audit=self.audit, state_file=tmp_path / "remote.json")
 
     def close(self):
@@ -357,6 +358,16 @@ def test_phone_starts_and_stops_the_alarm_and_is_notified(home):
     assert home.alarm.active
     assert phone.ask("ALARM_STOP")["success"] and not home.alarm.active
     assert [item["action"] for item in home.audit.recent() if item["action"].startswith("alarm")] == ["alarm_stopped", "alarm_started"]
+
+
+def test_connected_phone_follows_the_alarm_started_at_home(home):
+    phone = home.pair(); phone.connect()
+    home.alarm.start("voz")
+    assert phone.wait("EVENT")["data"]["active"] is True
+    assert home.alarm.stop_with_pin("4821")
+    assert phone.wait("EVENT")["data"]["active"] is False
+    home.alarm.start("voz")
+    assert phone.connect()["payload"]["remote"]["alarm_active"] is True
 
 
 def test_offline_phone_receives_the_alarm_notice_later(home):

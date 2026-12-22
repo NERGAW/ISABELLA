@@ -216,7 +216,8 @@ class WebSocketNodeServer:
                     raise ProtocolValidationError("DUPLICATE_CONNECTION", "Node already has an active connection")
             self._register_or_reconnect(identity)
             primary = self.node_manager.primary().protocol_identity()
-            self._log("connected", f"{identity.name} conectou.", connection)
+            if not connection.pairing_id:
+                self._log("connected", f"{identity.name} conectou.", connection)
             welcome = negotiate_hello(hello, primary, primary_capabilities=set(primary.capabilities), peer_capabilities=self.node_manager.known_capabilities, heartbeat_seconds=int(self.heartbeat_seconds))
             if welcome.type is MessageType.ERROR:
                 await self._send(websocket, connection, welcome)
