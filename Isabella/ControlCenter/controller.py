@@ -75,7 +75,7 @@ class ControlCenterController(QObject):
         try:
             report = self.runtime.report()
             services = {name.upper(): item["state"] for name, item in report["services"].items()}
-            diag = self.brain.diagnostics.check(detailed=True) if getattr(self.brain, "diagnostics", None) else {}
+            diag = _public(self.brain.diagnostics.check(detailed=True)) if getattr(self.brain, "diagnostics", None) else {}
             statuses = {name.upper(): item.get("status", "UNKNOWN") for name, item in diag.get("statuses", {}).items()}
             overview = {**services, **statuses, "RUNTIME": report["runtime"]}
             skills = [{
@@ -88,10 +88,8 @@ class ControlCenterController(QObject):
                 "trusted_nodes": _public(getattr(self.runtime.device_security, "diagnostics", lambda: {})()),
             }
             memory = [_public(item) for item in self.brain.memory.list_memories()[-50:]]
-            automations = [_public(item) for item in self.brain.automations.list()] if getattr(self.brain, "automations", None) else []
             scheduler = [_public(item) for item in self.brain.scheduler.list()] if getattr(self.brain, "scheduler", None) else []
             nodes = [_public(item) for item in self.runtime.nodes.list()] if self.runtime.nodes else []
-            home = _public(self.runtime.home.health_check()) if self.runtime.home else {"status": "OFFLINE"}
             llm = getattr(self.brain, "llm", None)
             intelligence = {
                 "provider": llm.__class__.__name__ if llm else "unavailable",
@@ -102,13 +100,10 @@ class ControlCenterController(QObject):
             snapshot = ControlCenterSnapshot(
                 overview=overview, metrics={**diag.get("metrics", {}), "startup_ms": report["startup_ms"]},
                 intelligence=intelligence, skills=skills, security=security, memory=memory,
-                events=list(self.recent_events), automations=automations, scheduler=scheduler,
-                nodes=nodes, home=home,
+                events=list(self.recent_events), scheduler=scheduler,
+                nodes=nodes,
                 current_mode=self.brain.modes.get_current_mode().id if getattr(self.brain, "modes", None) else "NORMAL",
                 available_modes=tuple(mode.id for mode in self.brain.modes.list_modes()) if getattr(self.brain, "modes", None) else (),
-                agents=list(getattr(getattr(self.brain, "orchestrator", None), "diagnostics", lambda: {"recent_activity": []})().get("recent_activity", [])),
-                knowledge=[_public(item) for item in getattr(getattr(self.brain, "knowledge", None), "search_relations", lambda *_: [])("")],
-                digital_twins=[_public(item) for item in getattr(getattr(self.brain, "digital_twin", None), "list", lambda: [])()],
             )
             self.snapshot_ready.emit(snapshot)
             return snapshot
@@ -123,12 +118,6 @@ class ControlCenterController(QObject):
         self._require_admin()
         self._authorize("control_center.memory_delete", {"key": key, "type": memory_type})
         return self.brain.memory.forget(key, memory_type)
-
-    def set_automation_enabled(self, automation_id: str, enabled: bool):
-        self._require_admin()
-        self._authorize("control_center.automation_state", {"id": automation_id, "enabled": enabled})
-        manager = self.brain.automations
-        return manager.enable(automation_id) if enabled else manager.disable(automation_id)
 
     def cancel_task(self, task_id: str):
         self._require_admin()

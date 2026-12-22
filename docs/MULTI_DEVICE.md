@@ -8,7 +8,7 @@ Uma `IsabellaSession` contém `session_id`, `user_context`, `active_node`, `star
 
 ## Notificações
 
-O modelo suporta `INFO`, `SUCCESS`, `WARNING`, `ERROR`, `ACTION_REQUIRED` e `REMINDER`, com ID, título, mensagem, fonte, timestamp, prioridade, ações e expiração. Scheduler, Automations e Diagnostics podem criar notificações pelo Event Bus. O roteador envia somente ao Node alvo; avisos importantes ficam em uma fila por Node limitada a 50 itens enquanto ele estiver offline. IDs conhecidos são deduplicados e o histórico volátil é limitado a 100 itens, sem virar Memory permanente.
+O modelo suporta `INFO`, `SUCCESS`, `WARNING`, `ERROR`, `ACTION_REQUIRED` e `REMINDER`, com ID, título, mensagem, fonte, timestamp, prioridade, ações e expiração. Scheduler e Diagnostics podem criar notificações pelo Event Bus. O roteador envia somente ao Node alvo; avisos importantes ficam em uma fila por Node limitada a 50 itens enquanto ele estiver offline. IDs conhecidos são deduplicados e o histórico volátil é limitado a 100 itens, sem virar Memory permanente.
 
 Preferências por Node controlam informativas, avisos, erros, lembretes e segurança. Quiet mode omite `INFO`/`SUCCESS`. Não existe push cloud nesta versão.
 

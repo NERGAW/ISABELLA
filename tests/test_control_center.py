@@ -48,12 +48,12 @@ class DummySecurity:
 def runtime():
     brain = SimpleNamespace(
         diagnostics=DummyDiagnostics(), registry=DummyRegistry(), memory=DummyMemory(),
-        automations=DummyManager(), scheduler=DummyManager(),
+        scheduler=DummyManager(),
         security=DummySecurity(),
         llm=SimpleNamespace(model="test"), latencies_ms=[], router=object(), planner=object(),
     )
     return SimpleNamespace(
-        brain=brain, event_bus=DummyBus(), nodes=None, home=None, device_security=None,
+        brain=brain, event_bus=DummyBus(), nodes=None, device_security=None,
         report=lambda: {"runtime": "ONLINE", "startup_ms": 10, "services": {"Core": {"state": "ONLINE"}}},
         restart_service=lambda name: name == "API",
     )
@@ -72,7 +72,6 @@ def test_admin_actions_and_core_restart_denial(runtime):
     with pytest.raises(PermissionError): controller.delete_memory("x")
     controller.set_administrative(True)
     assert controller.delete_memory("x") == 1
-    assert controller.set_automation_enabled("a", False) == "a"
     assert controller.cancel_task("t") == "t"
     assert controller.restart_service("API") is True
     with pytest.raises(PermissionError): controller.restart_service("Core")

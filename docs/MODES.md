@@ -6,9 +6,8 @@ Os modos são perfis reversíveis de comportamento. Eles alteram prioridades, di
 
 - **NORMAL**: perfil padrão.
 - **ENGINEERING**: respostas técnicas, Diagnostics detalhado, logs, VS Code, Git e Control Center em destaque.
-- **PRIVACY**: processamento local, sem Research nem MCP externo e sem envio de Vision para cloud.
-- **OFFLINE**: Ollama, STT, TTS, Memory e Skills locais; pesquisa, MCP remoto e provedores cloud são bloqueados.
-- **HOME**: prioriza Home Gateway, Automations, Scheduler e telemetria local.
+- **PRIVACY**: processamento local, sem Research e sem envio de Vision para cloud.
+- **OFFLINE**: Ollama, STT, TTS, Memory e Skills locais; pesquisa e provedores cloud são bloqueados.
 - **MOBILE**: perfil compacto e conciso, aplicado também a requisições cuja origem seja `MOBILE_NODE`.
 
 `HELMET` e `EMERGENCY` estão apenas reservados para evolução futura e não podem ser ativados nesta versão.
@@ -21,4 +20,4 @@ Toda transição publica `mode.changing`, `mode.changed` ou `mode.failed`. A sug
 
 ## Segurança e rede
 
-A política de modo é avaliada antes das integrações, e a política de segurança continua sendo avaliada normalmente na execução da Skill. Modos não podem desabilitar Security nem confirmação crítica. PRIVACY/OFFLINE selecionam TTS local e impedem Research, MCP remoto e Vision cloud; nenhum segredo é modificado.
+A política de modo é avaliada antes das integrações, e a política de segurança continua sendo avaliada normalmente na execução da Skill. Modos não podem desabilitar Security nem confirmação crítica. PRIVACY/OFFLINE selecionam TTS local e impedem Research e Vision cloud; nenhum segredo é modificado.

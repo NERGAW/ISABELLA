@@ -7,10 +7,8 @@ from .registry import SkillRegistry
 from .system import create_system_skills
 from .vision import create_vision_skills
 from .diagnostics import create_diagnostics_skill
-from .automations import create_automation_skills
 from .scheduler import create_scheduler_skills
 from .nodes import create_node_security_skills
-from .home import create_home_skills
 from .modes import create_mode_skill
 
 
@@ -38,9 +36,7 @@ __all__ = [
     "build_default_registry",
     "create_vision_skills",
     "create_diagnostics_skill",
-    "create_automation_skills",
     "create_scheduler_skills",
     "create_node_security_skills",
-    "create_home_skills",
     "create_mode_skill",
 ]

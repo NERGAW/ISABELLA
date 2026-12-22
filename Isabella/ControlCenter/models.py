@@ -14,13 +14,8 @@ class ControlCenterSnapshot:
     security: dict[str, Any] = field(default_factory=dict)
     memory: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
-    automations: list[dict[str, Any]] = field(default_factory=list)
     scheduler: list[dict[str, Any]] = field(default_factory=list)
     nodes: list[dict[str, Any]] = field(default_factory=list)
-    home: dict[str, Any] = field(default_factory=dict)
     current_mode: str = "NORMAL"
     available_modes: tuple[str, ...] = ()
-    agents: list[dict[str, Any]] = field(default_factory=list)
-    knowledge: list[dict[str, Any]] = field(default_factory=list)
-    digital_twins: list[dict[str, Any]] = field(default_factory=list)
     generated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

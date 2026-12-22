@@ -11,15 +11,9 @@
     "Memory",
     "Context",
     "Modes",
-    "Agents",
-    "Knowledge",
-    "Digital Twin",
     "Skills",
-    "Skill Forge",
-    "Automations",
     "Scheduler",
     "API",
-    "MCP",
     "Research",
     "Vision",
     "Diagnostics",
@@ -27,7 +21,6 @@
     "Voice Input",
     "Voice Output",
     "Nodes",
-    "Transport",
-    "Home"
+    "Transport"
   ]
 }

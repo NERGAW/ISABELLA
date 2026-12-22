@@ -32,7 +32,6 @@ class NotificationManager:
         if not self.event_bus: return
         mapping = {
             EventType.SCHEDULER_REMINDER.value: (NotificationType.REMINDER, "Lembrete"),
-            EventType.AUTOMATION_COMPLETED.value: (NotificationType.SUCCESS, "Automação concluída"),
             EventType.DIAGNOSTICS_STATUS_CHANGED.value: (NotificationType.WARNING, "Diagnóstico alterado"),
         }
         def consume(event):

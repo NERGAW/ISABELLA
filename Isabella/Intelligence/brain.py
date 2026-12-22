@@ -10,7 +10,7 @@ from .llm import OllamaProvider, ProviderUnavailableError, load_intelligence_con
 from .models import BrainResponse, Intent, Plan, SkillRequest
 from .planner import Planner
 from .router import Router
-from Isabella.Skills import SkillRegistry, build_default_registry, create_automation_skills, create_diagnostics_skill, create_scheduler_skills, create_mode_skill
+from Isabella.Skills import SkillRegistry, build_default_registry, create_diagnostics_skill, create_scheduler_skills, create_mode_skill
 from Isabella.Skills.base import SkillResult
 from Isabella.Memory import MemoryManager, MemoryType
 from Isabella.Memory.manager import MemoryError, SecretMemoryError
@@ -24,7 +24,6 @@ from Isabella.Vision import VisionManager
 from Isabella.Events import EventPriority, EventType, reset_correlation_id, set_correlation_id
 from Isabella.Security import ConfirmationRequest, SecurityPolicyEngine
 from Isabella.Diagnostics import DiagnosticsManager
-from Isabella.Knowledge.retrieval import relationship_question
 
 
 LOGGER = logging.getLogger("BRAIN")
@@ -32,27 +31,20 @@ PERFORMANCE = logging.getLogger("PERFORMANCE")
 
 
 class Brain:
-    def __init__(self, llm: OllamaProvider, router: Router | None = None, planner: Planner | None = None, registry: SkillRegistry | None = None, memory: MemoryManager | None = None, context: ContextManager | None = None, vision: VisionManager | None = None, event_bus=None, security=None, diagnostics=None, mcp=None, research=None, skillforge=None, automations=None, scheduler=None, api=None, nodes=None, transport=None, sessions=None, notifications=None, home=None, modes=None, orchestrator=None, knowledge=None, digital_twin=None) -> None:
+    def __init__(self, llm: OllamaProvider, router: Router | None = None, planner: Planner | None = None, registry: SkillRegistry | None = None, memory: MemoryManager | None = None, context: ContextManager | None = None, vision: VisionManager | None = None, event_bus=None, security=None, diagnostics=None, research=None, scheduler=None, api=None, nodes=None, transport=None, sessions=None, notifications=None, modes=None) -> None:
         self.llm = llm
         self.router = router or Router()
         self.event_bus = event_bus
         self.security = security or getattr(registry, "policy_engine", None)
         self.diagnostics = diagnostics
-        self.mcp = mcp
         self.research = research
-        self.skillforge = skillforge
-        self.automations = automations
         self.scheduler = scheduler
         self.api = api
         self.nodes = nodes
         self.transport = transport
         self.sessions = sessions
         self.notifications = notifications
-        self.home = home
         self.modes = modes
-        self.orchestrator = orchestrator
-        self.knowledge = knowledge
-        self.digital_twin = digital_twin
         self.planner = planner or Planner(router=self.router, event_bus=event_bus)
         self.registry = registry
         self.memory = memory
@@ -87,24 +79,8 @@ class Brain:
         from Isabella.Modes import ModeManager
         brain.modes = ModeManager.from_config(event_bus=event_bus, context=context)
         registry.register(create_mode_skill(brain.modes))
-        from Isabella.Agents import AgentOrchestrator
-        brain.orchestrator = AgentOrchestrator(event_bus=event_bus, max_agent_hops=3)
-        from Isabella.Knowledge import KnowledgeGraph
-        brain.knowledge = KnowledgeGraph.from_config(event_bus=event_bus)
-        brain.knowledge.seed(registry.list())
-        memory.knowledge = brain.knowledge
-        from Isabella.DigitalTwin import DigitalTwinManager
-        brain.digital_twin = DigitalTwinManager.from_config(event_bus=event_bus, context=context, knowledge=brain.knowledge)
-        from Isabella.MCP import MCPManager
-        brain.mcp = MCPManager.from_config(skill_registry=registry, event_bus=event_bus)
         from Isabella.Research import ResearchManager
         brain.research = ResearchManager.from_config(llm=brain.llm, event_bus=event_bus)
-        from Isabella.SkillForge import SkillForgeManager
-        brain.skillforge = SkillForgeManager.from_config(registry=registry, event_bus=event_bus)
-        from Isabella.Automations import AutomationManager
-        brain.automations = AutomationManager.from_config(registry=registry, event_bus=event_bus)
-        for definition in create_automation_skills(brain.automations):
-            registry.register(definition)
         from Isabella.Scheduler import SchedulerManager
         brain.scheduler = SchedulerManager.from_config(registry=registry, event_bus=event_bus)
         for definition in create_scheduler_skills(brain.scheduler):
@@ -149,49 +125,6 @@ class Brain:
             reset_correlation_id(token)
 
     def _process_internal(
-        self, text: str, intent: Intent | None = None, *, request_id: str = "direct",
-        input_source: str = "text", router_ms: float | None = None,
-    ) -> BrainResponse:
-        if not self.orchestrator:
-            return self._process_without_agents(text, intent, request_id=request_id, input_source=input_source, router_ms=router_ms)
-        mode = self.modes.apply_policy(input_source=input_source).mode_id if self.modes else "NORMAL"
-        selected = self.orchestrator.select(text, intent=intent, mode=mode)
-        if not selected:
-            return self._process_without_agents(text, intent, request_id=request_id, input_source=input_source, router_ms=router_ms)
-        snapshot = self.context.get_snapshot() if self.context else None
-        shared = vars(snapshot) if snapshot else {}
-        if selected == ("VISION_AGENT", "RESEARCH_AGENT"):
-            return self._process_visual_research(text, selected, shared)
-        outputs, failure = self.orchestrator.execute(
-            selected, text,
-            lambda _agent, _task: self._process_without_agents(text, intent, request_id=request_id, input_source=input_source, router_ms=router_ms),
-            context=shared,
-        )
-        if failure:
-            return BrainResponse(Intent.CONVERSATION, "A especialização interna falhou, mas o Core continua disponível.")
-        return outputs[-1]
-
-    def _process_visual_research(self, text: str, selected, shared) -> BrainResponse:
-        state = {}
-        def handle(agent, _task):
-            if agent.id == "VISION_AGENT":
-                result = self.vision.analyze_screen(text, active_window=True)
-                if not result.success: raise RuntimeError(result.error_code or "VISION_FAILED")
-                state["vision"] = result.message
-                return result.message
-            policy = self.modes.apply_policy() if self.modes else None
-            if policy and not policy.research_allowed: raise PermissionError("RESEARCH_DISABLED_BY_MODE")
-            result = self.research.search(f"{text}\nContexto visual observado: {state['vision']}")
-            state["research"] = result
-            return result.answer
-        outputs, failure = self.orchestrator.execute(selected, text, handle, context=shared)
-        if failure:
-            message = state.get("vision") or "Não foi possível concluir a análise visual e a pesquisa."
-            return BrainResponse(Intent.VISION, message)
-        research = state["research"]
-        return BrainResponse(Intent.RESEARCH, f"{state['vision']}\n\n{research.answer}", sources=research.sources)
-
-    def _process_without_agents(
         self,
         text: str,
         intent: Intent | None = None,
@@ -204,14 +137,6 @@ class Brain:
         if self.context:
             self.context.refresh_active_window()
             self.context.set("last_user_command", text)
-        if self.knowledge and relationship_question(text):
-            result = BrainResponse(Intent.CONVERSATION, self.knowledge.answer(text))
-            self._finalize_conversation(text, result.message)
-            return result
-        if self.digital_twin and any(phrase in text.casefold() for phrase in ("dispositivos estão online","dispositivos estao online","como está o celular","como esta o celular","estado do sistema da casa","estado da casa")):
-            result = BrainResponse(Intent.CONVERSATION, self.digital_twin.answer(text))
-            self._finalize_conversation(text, result.message)
-            return result
         schedule_response = self._handle_schedule_command(text, request_id)
         if schedule_response is not None:
             self._finalize_conversation(text, schedule_response.message)
@@ -220,6 +145,10 @@ class Brain:
         if memory_response is not None:
             self._finalize_conversation(text, memory_response.message)
             return memory_response
+        visual_research = self._handle_visual_research(text, input_source)
+        if visual_research is not None:
+            self._finalize_conversation(text, visual_research.message)
+            return visual_research
         contextual_request, contextual_response = self._handle_context_request(text)
         if contextual_response is not None:
             self._finalize_conversation(text, contextual_response.message)
@@ -306,6 +235,22 @@ class Brain:
             self.context.record_conversation(text, result.message)
         return result
 
+    def _handle_visual_research(self, text: str, input_source: str) -> BrainResponse | None:
+        """Research something visible on screen, such as an error message."""
+        normalized = normalize(text)
+        if not self.vision or not self.research:
+            return None
+        if "tela" not in normalized or not any(word in normalized for word in ("pesquis", "busque", "solucao")):
+            return None
+        policy = self.modes.apply_policy(input_source=input_source) if self.modes else None
+        if policy and not policy.research_allowed:
+            return BrainResponse(Intent.CONVERSATION, f"Pesquisa externa está desabilitada no modo {policy.mode_id}.")
+        seen = self.vision.analyze_screen(text, active_window=True)
+        if not seen.success:
+            return BrainResponse(Intent.VISION, seen.message)
+        found = self.research.search(f"{text}\nContexto visual observado: {seen.message}")
+        return BrainResponse(Intent.RESEARCH, f"{seen.message}\n\n{found.answer}", sources=found.sources)
+
     def _handle_schedule_command(self, text: str, request_id: str) -> BrainResponse | None:
         if not self.scheduler:
             return None
@@ -339,8 +284,6 @@ class Brain:
         elif any(item in normalized for item in ("abra", "abre", "abrir", "inicie")):
             request = self.router.skill_request(text)
             skill, arguments, name = request.skill, request.arguments, f"Executar {request.skill}"
-        elif "ambiente de desenvolvimento" in normalized and self.registry.exists("custom.prepare_work"):
-            skill, name = "custom.prepare_work", "Ambiente de desenvolvimento"
         if not skill:
             return BrainResponse(Intent.CONVERSATION, "Entendi o horário, mas preciso que você especifique uma ação autorizada.")
         specification = {
@@ -535,14 +478,8 @@ class Brain:
     def shutdown(self) -> None:
         if self.scheduler:
             self.scheduler.shutdown()
-        if self.automations:
-            self.automations.shutdown()
-        if self.skillforge:
-            self.skillforge.shutdown()
         if self.research:
             self.research.shutdown()
-        if self.mcp:
-            self.mcp.shutdown()
         if self.diagnostics:
             self.diagnostics.shutdown()
         if self.vision:
@@ -551,10 +488,6 @@ class Brain:
             self.context.shutdown()
         if self.memory:
             self.memory.close()
-        if self.knowledge:
-            self.knowledge.close()
-        if self.digital_twin:
-            self.digital_twin.shutdown()
         close = getattr(self.llm, "close", None)
         if close:
             close()
