@@ -328,6 +328,16 @@ def test_camera_closes_when_the_connection_drops(home):
     assert wait_until(lambda: not home.stream.active and home.camera.released == home.camera.opened)
 
 
+def test_the_program_closes_even_with_a_phone_that_stopped_answering(home):
+    phone = home.pair(); phone.connect()
+    import socket as network
+    raw = network.create_connection(("127.0.0.1", home.server.port))  # Never finishes the greeting.
+    started = time.monotonic()
+    home.server.shutdown()
+    assert time.monotonic() - started < 4
+    raw.close()
+
+
 def test_revoking_ends_the_video(home):
     phone = home.pair(); phone.connect(); phone.send("CAMERA_START"); frames(phone, 1)
     home.access.revoke(phone.node_id)

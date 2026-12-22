@@ -116,6 +116,18 @@ def test_starting_never_touches_the_camera(monkeypatch):
     assert opened == []
 
 
+def test_a_momentary_error_does_not_leave_the_program_without_a_brain(monkeypatch):
+    from Isabella.Intelligence.brain import Brain
+    from Isabella.Runtime import ApplicationRuntime
+    original, failures = Brain.from_config, [OSError("arquivo em uso")]
+    monkeypatch.setattr(Brain, "from_config", lambda **parts: (_ for _ in ()).throw(failures.pop()) if failures else original(**parts))
+    program = ApplicationRuntime.from_config(mode="cli")
+    try:
+        assert program.start() and program.brain is not None
+    finally:
+        program.shutdown()
+
+
 def test_claude_can_only_reach_what_was_chosen(runtime):
     skills = {definition.id: definition for definition in runtime.brain.registry.list()}
     assert set(AI_SKILLS) <= set(skills)

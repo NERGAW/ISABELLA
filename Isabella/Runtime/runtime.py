@@ -84,7 +84,12 @@ class IsabellaRuntime:
                     return False
                 continue
             self._emit(EventType.SERVICE_STARTING, service)
-            if service.start(float(self.config["startup_timeout_seconds"])):
+            limit = float(self.config["startup_timeout_seconds"])
+            started_now = service.start(limit)
+            if not started_now and service.last_error not in {"start_returned_false", "TimeoutError"}:
+                # An unexpected error can be momentary, such as a file held by another program.
+                started_now = service.restart(limit, int(self.config["restart_attempts"]), float(self.config["restart_cooldown_seconds"]))
+            if started_now:
                 self._started.append(service)
                 health_state = service.health_check()
                 if health_state is ServiceState.ERROR:

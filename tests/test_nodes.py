@@ -30,9 +30,11 @@ class Context:
 class Vision:
     def __init__(self, camera=False):
         self.camera = camera
+        self.config = {"camera_enabled": camera}
 
     def health_check(self, check_camera=False):
-        return {"screen": True, "camera": self.camera if check_camera else None}
+        assert not check_camera, "the camera must not open at startup"
+        return {"screen": True, "camera": None}
 
 
 class LLM:
@@ -84,7 +86,7 @@ def test_primary_registration_persistent_id_context_and_events(tmp_path):
     assert second.primary_node_id == primary.node_id
 
 
-def test_capabilities_are_detected_without_claiming_missing_camera(tmp_path):
+def test_capabilities_follow_what_is_enabled_without_opening_the_camera(tmp_path):
     nodes = manager(tmp_path, camera=False)
     nodes.start()
     capabilities = set(nodes.primary().capabilities)
