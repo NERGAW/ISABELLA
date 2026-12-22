@@ -11,6 +11,7 @@ from typing import Any
 
 from Isabella.Core.config import ConfigurationError, PROJECT_ROOT
 from .camera import CameraCapture
+from .stream import CameraStream
 from .models import ImageCapture, ScreenAnalysis, VisionAnalysisResult, VisionResult
 from .provider import OllamaVisionProvider, VisionProviderError
 from .screen import ScreenCapturer
@@ -61,6 +62,8 @@ class VisionManager:
         width, height = int(config["max_image_width"]), int(config["max_image_height"])
         self.screen = screen or ScreenCapturer(width, height)
         self.camera = camera or CameraCapture(config.get("camera_device"), width, height)
+        self.stream = CameraStream(CameraCapture(config.get("camera_device"), width, height), event_bus=event_bus)
+        self.camera.frame_source = lambda: getattr(self.stream.latest(), "image", None)
         self.provider = provider
         self.status = "ONLINE" if self.enabled else "OFFLINE"
         self._temporary_paths: deque[Path] = deque()
@@ -244,6 +247,7 @@ class VisionManager:
         path.unlink(missing_ok=True)
 
     def shutdown(self) -> None:
+        self.stream.shutdown()
         self.camera.close()
         if self.provider:
             self.provider.close()

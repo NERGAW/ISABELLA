@@ -31,6 +31,7 @@ class Subsystem(str, Enum):
     MEMORY = "MEMORY"
     CONTEXT = "CONTEXT"
     VISION = "VISION"
+    GESTURES = "GESTURES"
     EVENT_BUS = "EVENT BUS"
     SECURITY = "SECURITY"
     RESEARCH = "RESEARCH"

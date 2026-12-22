@@ -43,7 +43,7 @@ AI_SKILLS = (
     "display.set_brightness", "display.adjust_brightness", "display.select_monitor", "display.status",
     "system.sleep", "system.shutdown", "system.restart", "system.shutdown_timer", "system.set_mode",
     "system.diagnostics", "vision.capture_screen", "vision.capture_active_window", "vision.capture_camera",
-    "scheduler.list",
+    "gestures.enable", "gestures.disable", "scheduler.list",
 )
 WEEKDAYS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
 

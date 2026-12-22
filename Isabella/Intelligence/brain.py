@@ -52,6 +52,7 @@ class Brain:
         self.modes = modes
         self.assistant = assistant
         self.display = None
+        self.gestures = None
         self._announced_failure = None
         self.planner = planner or Planner(router=self.router, event_bus=event_bus)
         self.registry = registry
@@ -88,6 +89,11 @@ class Brain:
         from Isabella.Skills import create_display_skills
         brain.display = DisplayManager.from_config()
         for definition in create_display_skills(brain.display):
+            registry.register(definition)
+        from Isabella.Gestures import GestureManager
+        from Isabella.Skills import create_gesture_skills
+        brain.gestures = GestureManager.from_config(vision.stream, registry, event_bus=event_bus)
+        for definition in create_gesture_skills(brain.gestures):
             registry.register(definition)
         from .claude import build_assistant
         brain.assistant = build_assistant()
@@ -572,6 +578,8 @@ class Brain:
             self.research.shutdown()
         if self.diagnostics:
             self.diagnostics.shutdown()
+        if self.gestures:
+            self.gestures.shutdown()
         if self.vision:
             self.vision.shutdown()
         if self.context:

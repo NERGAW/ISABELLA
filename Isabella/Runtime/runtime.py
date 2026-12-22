@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -11,6 +13,9 @@ from Isabella.Core.config import ConfigurationError, PROJECT_ROOT
 from Isabella.Events import EventType
 from .registry import ServiceRegistry
 from .service import Service, ServiceState
+
+
+LOGGER = logging.getLogger("RUNTIME")
 
 
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "runtime.json"
@@ -227,7 +232,7 @@ class ApplicationRuntime(IsabellaRuntime):
         self.register(Service("Scheduler", ("Skills", "Security", "Event Bus"), start_hook=self._start_scheduler, stop_hook=self._stop_scheduler, health_hook=self._health_scheduler))
         self.register(Service("API", ("Intelligence", "Skills", "Security", "Event Bus"), start_hook=self._start_api, stop_hook=self._stop_api, health_hook=self._health_api))
         self.register(Service("Research", ("Intelligence",), start_hook=self._start_research, stop_hook=self._stop_research, health_hook=self._health_research))
-        self.register(Service("Vision", ("Context",), start_hook=lambda: bool(self.brain.vision), health_hook=self._health_vision))
+        self.register(Service("Vision", ("Context",), start_hook=self._start_vision, health_hook=self._health_vision))
         self.register(Service("Diagnostics", ("Intelligence", "Security", "Memory"), start_hook=self._start_diagnostics, stop_hook=self._stop_diagnostics, health_hook=self._health_diagnostics))
         if self.mode == "gui":
             self.register(Service("HUD", ("Core", "Intelligence"), start_hook=self._start_hud, stop_hook=self._stop_hud, health_hook=self._health_hud, bounded=False))
@@ -298,6 +303,18 @@ class ApplicationRuntime(IsabellaRuntime):
     def _health_context(self):
         status = getattr(getattr(self.brain, "context", None), "status", "OFFLINE")
         return ServiceState.ONLINE if status == "ONLINE" else ServiceState.DEGRADED
+
+    def _start_vision(self):
+        gestures = getattr(self.brain, "gestures", None)
+        if gestures and gestures.config["start_enabled"]:
+            # The model takes seconds to load and must not delay the startup.
+            def enable():
+                try:
+                    gestures.enable()
+                except RuntimeError as exc:
+                    LOGGER.warning("gestures unavailable: %s", exc)
+            threading.Thread(target=enable, name="IsabellaGesturesStart", daemon=True).start()
+        return bool(self.brain.vision)
 
     def _health_vision(self):
         vision = getattr(self.brain, "vision", None)

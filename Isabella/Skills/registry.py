@@ -98,7 +98,7 @@ class SkillRegistry:
             self.event_bus.emit(EventType.SKILL_STARTED, "skills", {"skill_id": skill_id, "status": "started"})
         validation_error = self.validate_arguments(skill_id, arguments)
         if validation_error:
-            self._emit_result(validation_error, started, arguments)
+            self._emit_result(validation_error, started, arguments, source_request_id)
             return validation_error
         definition = self._skills[skill_id]
         if confirmation_id:
@@ -123,7 +123,7 @@ class SkillRegistry:
                 error_code="CONFIRMATION_REQUIRED",
                 status="confirmation_required",
             )
-            self._emit_result(result, started, arguments)
+            self._emit_result(result, started, arguments, source_request_id)
             return result
         if policy.decision is PolicyDecision.DENY:
             error_code = "CONFIRMATION_EXPIRED" if policy.reason == "confirmation_expired" else "SECURITY_DENIED"
@@ -131,25 +131,25 @@ class SkillRegistry:
                 False, skill_id, "A política de segurança negou a ação.",
                 error_code=error_code, status="denied",
             )
-            self._emit_result(result, started, arguments)
+            self._emit_result(result, started, arguments, source_request_id)
             return result
         execution_started = perf_counter()
         try:
             result = definition.executor(arguments)
             LOGGER.info("skill=%s status=%s", skill_id, result.status)
-            self._emit_result(result, started, arguments)
+            self._emit_result(result, started, arguments, source_request_id)
             return result
         except Exception:
             LOGGER.exception("skill=%s failed", skill_id)
             result = SkillResult(False, skill_id, "A execução da Skill falhou.", error_code="EXECUTION_ERROR", status="failed")
-            self._emit_result(result, started, arguments)
+            self._emit_result(result, started, arguments, source_request_id)
             return result
         finally:
             latency = (perf_counter() - execution_started) * 1000
             self.execution_latencies_ms.append(latency)
             LOGGER.info("skill=%s execution_latency_ms=%.3f", skill_id, latency)
 
-    def _emit_result(self, result: SkillResult, started: float, arguments: dict[str, Any]) -> None:
+    def _emit_result(self, result: SkillResult, started: float, arguments: dict[str, Any], source: str = "direct") -> None:
         if not self.event_bus:
             return
         event_type = EventType.SKILL_COMPLETED if result.success else EventType.SKILL_FAILED
@@ -160,7 +160,7 @@ class SkillRegistry:
         self.event_bus.emit(
             event_type, "skills",
             {
-                "skill_id": result.skill_id, "status": result.status,
+                "skill_id": result.skill_id, "status": result.status, "source": source,
                 "risk_level": self._skills[result.skill_id].risk_level.value if result.skill_id in self._skills else "UNKNOWN",
                 "success": result.success, "message": result.message,
                 "data": _safe_event_value(event_data),

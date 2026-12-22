@@ -112,6 +112,12 @@ class DiagnosticsManager:
                     return HealthStatus.DEGRADED, details
                 # Asking the provider starts a program, so frequent checks rely on the last answer.
                 return (HealthStatus.ONLINE if not expensive or assistant.health_check() else HealthStatus.OFFLINE), details
+            if subsystem is Subsystem.GESTURES:
+                gestures = getattr(brain, "gestures", None)
+                if gestures is None:
+                    return HealthStatus.UNKNOWN, {"enabled": False}
+                details = gestures.health_check()
+                return HealthStatus.ERROR if details["error"] else HealthStatus.ONLINE if details["enabled"] else HealthStatus.UNKNOWN, details
             if subsystem in {Subsystem.ROUTER, Subsystem.PLANNER}:
                 component = getattr(brain, subsystem.value.lower(), None)
                 return (HealthStatus.ONLINE if component else HealthStatus.OFFLINE), latency_details(component) if component else {}

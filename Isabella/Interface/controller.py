@@ -25,6 +25,10 @@ class InterfaceController(QObject):
     control_center_requested = Signal()
     confirmation_resolved = Signal()
     microphone_changed = Signal(bool)
+    camera_changed = Signal(object)
+    gestures_changed = Signal(object)
+    _refresh_camera = Signal()
+    _refresh_gestures = Signal()
     voice_awaiting_received = Signal(bool)
 
     def __init__(self, app, brain, message_limit: int = 100) -> None:
@@ -51,11 +55,15 @@ class InterfaceController(QObject):
         self.voice_command_received.connect(self.submit_voice_text)
         self.tts_speaking_received.connect(self.set_tts_speaking)
         self.voice_awaiting_received.connect(self._set_voice_awaiting)
+        self._refresh_camera.connect(self._publish_camera)
+        self._refresh_gestures.connect(self._publish_gestures)
         if self.event_bus:
             self.event_bus.subscribe("tts.*", self._on_tts_event)
             self.event_bus.subscribe("vision.*", self._on_vision_event)
             self.event_bus.subscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.subscribe("research.*", self._on_research_event)
+            self.event_bus.subscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
+            self.event_bus.subscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
 
     def _on_tts_event(self, event) -> None:
         if event.type == EventType.TTS_STARTED.value:
@@ -76,6 +84,29 @@ class InterfaceController(QObject):
             self.set_state(UIState.LISTENING)
         elif self.state is UIState.LISTENING:
             self.set_state(UIState.IDLE)
+
+    def _on_camera_usage(self, event) -> None:
+        self._refresh_camera.emit()
+
+    def _on_gestures_changed(self, event) -> None:
+        self._refresh_gestures.emit()
+
+    # The bus has several workers, so events can arrive out of order. The current state is
+    # read on the UI thread: the camera indicator must never show an old one.
+    @Slot()
+    def _publish_camera(self) -> None:
+        stream = self.brain.vision.stream
+        self.camera_changed.emit({"consumers": list(stream.consumers), "error": stream.error})
+
+    @Slot()
+    def _publish_gestures(self) -> None:
+        self.gestures_changed.emit({"enabled": self.brain.gestures.enabled, "error": self.brain.gestures.error})
+
+    def set_gestures_enabled(self, enabled: bool) -> None:
+        """Loading the hand model takes a few seconds, so it never runs on the UI thread."""
+        worker = FunctionWorker(self.brain.gestures.enable if enabled else self.brain.gestures.disable)
+        worker.signals.error.connect(lambda error: self.add_message(MessageRole.ERROR, error, MessageType.ERROR))
+        self._start_worker(worker)
 
     def _on_vision_event(self, event) -> None:
         status = "ERROR" if event.type == EventType.VISION_CAPTURE_FAILED.value else "ONLINE"
@@ -312,6 +343,8 @@ class InterfaceController(QObject):
             self.event_bus.unsubscribe("vision.*", self._on_vision_event)
             self.event_bus.unsubscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.unsubscribe("research.*", self._on_research_event)
+            self.event_bus.unsubscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
+            self.event_bus.unsubscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
         self.thread_pool.clear()
         self.thread_pool.waitForDone(5000)
         if not self.managed_by_runtime:

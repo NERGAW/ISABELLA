@@ -1,0 +1,18 @@
+{
+  "start_enabled": false,
+  "camera_fps": 15,
+  "camera_width": 640,
+  "camera_height": 480,
+  "min_confidence": 0.6,
+  "swap_hands": false,
+  "adjust_hold_seconds": 0.5,
+  "select_hold_seconds": 0.8,
+  "cooldown_seconds": 0.8,
+  "lost_grace_seconds": 0.3,
+  "release_rollback_seconds": 0.25,
+  "full_range_travel": 0.55,
+  "dead_zone": 0.012,
+  "model_path": "data/models/hand_landmarker.task",
+  "model_url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+  "model_sha256": ""
+}

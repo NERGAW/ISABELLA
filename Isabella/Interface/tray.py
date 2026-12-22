@@ -52,6 +52,9 @@ class TrayIcon(QObject):
         self._add("Abrir a ISABELLA", self.show_requested.emit)
         self.microphone = self._add("Microfone ligado", controller.toggle_microphone, checkable=True)
         self.microphone.setChecked(controller.microphone_enabled)
+        gestures = getattr(controller.brain, "gestures", None)
+        self.gestures = self._add("Controle por gestos (usa a câmera)", controller.set_gestures_enabled, checkable=True)
+        self.gestures.setVisible(gestures is not None)
         try:
             self._autostart = autostart or Autostart()
             self.startup = self._add("Iniciar com o Windows", self._set_autostart, checkable=True)
@@ -64,6 +67,8 @@ class TrayIcon(QObject):
         self.icon.activated.connect(self._activated)
         controller.state_changed.connect(self.set_state)
         controller.microphone_changed.connect(self._microphone_changed)
+        controller.camera_changed.connect(self._camera_changed)
+        controller.gestures_changed.connect(self._gestures_changed)
         self.set_state("IDLE")
 
     @staticmethod
@@ -106,6 +111,18 @@ class TrayIcon(QObject):
     def set_camera(self, active: bool) -> None:
         self._camera = active
         self.set_state(self._state)
+
+    def _camera_changed(self, usage: dict) -> None:
+        self.set_camera(bool(usage["consumers"]))
+        if usage.get("error"):
+            self.notify("Câmera", usage["error"])
+
+    def _gestures_changed(self, state: dict) -> None:
+        self.gestures.blockSignals(True)
+        self.gestures.setChecked(state["enabled"])
+        self.gestures.blockSignals(False)
+        if state.get("error"):
+            self.notify("Gestos", state["error"])
 
     def explain_background(self) -> None:
         if not self._explained:

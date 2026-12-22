@@ -22,6 +22,7 @@ class CameraCapture:
         self.max_height = max_height
         self._backend = backend
         self._capture = None
+        self.frame_source = None
         self.latencies_ms: deque[float] = deque(maxlen=200)
 
     @property
@@ -61,14 +62,33 @@ class CameraCapture:
                 pass
         return self.backend.VideoCapture(device)
 
+    def configure(self, width: int, height: int, fps: int) -> None:
+        if not self.open():
+            raise CameraError("Camera is unavailable")
+        for name, value in (("CAP_PROP_FRAME_WIDTH", width), ("CAP_PROP_FRAME_HEIGHT", height), ("CAP_PROP_FPS", fps), ("CAP_PROP_BUFFERSIZE", 1)):
+            # Cameras ignore what they do not support, and that is acceptable.
+            if hasattr(self.backend, name):
+                self._capture.set(getattr(self.backend, name), value)
+
+    def read(self):
+        if self._capture is None:
+            raise CameraError("Camera is closed")
+        success, frame = self._capture.read()
+        if not success or frame is None:
+            raise CameraError("Camera returned no frame")
+        return frame
+
     def capture_frame(self, destination: Path | None = None, temporary: bool = True) -> ImageCapture:
         started = perf_counter()
         try:
-            if not self.open():
-                raise CameraError("Camera is unavailable")
-            success, frame = self._capture.read()
-            if not success or frame is None:
-                raise CameraError("Camera returned no frame")
+            # While the stream owns the device, the photo is its newest frame.
+            shared = self.frame_source() if self.frame_source else None
+            if shared is not None:
+                frame = shared
+            else:
+                if not self.open():
+                    raise CameraError("Camera is unavailable")
+                frame = self.read()
             height, width = frame.shape[:2]
             scale = min(1.0, self.max_width / width, self.max_height / height)
             if scale < 1.0:

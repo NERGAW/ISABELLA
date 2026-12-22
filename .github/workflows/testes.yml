@@ -19,6 +19,21 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - name: Baixar o modelo de mãos e fotos de teste
+        shell: bash
+        continue-on-error: true
+        run: |
+          mkdir -p hand-model && cd hand-model
+          curl -fsSLO https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          for photo in pointing_up thumb_up victory fist right_hands left_hands; do
+            curl -fsSLO "https://storage.googleapis.com/mediapipe-assets/$photo.jpg" || echo "sem $photo"
+          done
+          sha256sum *
+      - name: Modelo de mãos em fotos reais
+        run: python -m pytest -q -s tests/test_hand_model.py
+        env:
+          PYTHONUTF8: "1"
+          ISABELLA_HAND_MODEL: hand-model
       - run: python -m pytest -q tests
         env:
           QT_QPA_PLATFORM: offscreen
