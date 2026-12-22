@@ -15,7 +15,7 @@ Cada `SkillDefinition` declara identificador, nome, descrição, categoria, par�
 ## Níveis de risco
 
 - `SAFE`: abertura de aplicativos/URLs e screenshot.
-- `CAUTION`: fechamento normal de aplicativos e alteração de volume.
+- `CAUTION`: fechamento normal de aplicativos, volume, brilho e bloqueio do Windows.
 - `CRITICAL`: suspensão, desligamento, reinício e timer de desligamento.
 
 Uma ação `CRITICAL` retorna `confirmation_required` sem executar. A execução só ocorre após confirmação explícita: na janela da HUD, por voz, digitando `sim` na CLI ou em um celular com a permissão `confirm_critical`.
@@ -30,7 +30,21 @@ Uma ação `CRITICAL` retorna `confirmation_required` sem executar. A execução
 
 ## Sistema
 
-`system.screenshot` grava em `data/screenshots/`, que permanece ignorado pelo Git. `system.set_volume` aceita inteiros de 0 a 100. As ações de energia usam comandos fixos internos e somente após confirmação explícita.
+`system.screenshot` grava em `data/screenshots/`, que permanece ignorado pelo Git. `system.lock` age na hora, sem confirmação, porque demorar anularia a proteção. `system.datetime` e `system.info` respondem sem internet. As ações de energia usam comandos fixos internos e somente após confirmação explícita.
+
+## Som
+
+`system.set_volume`, `system.adjust_volume`, `system.mute` e `system.get_volume` atuam na saída de som padrão do Windows no momento. Trocar da soundbar para o headset no Windows já muda o alvo. A ISABELLA ainda não troca a saída.
+
+## Monitores
+
+`display.set_brightness`, `display.adjust_brightness`, `display.select_monitor` e `display.status` usam DDC/CI pelas bibliotecas do Windows (`dxva2`).
+
+- O monitor escolhido vale para voz e texto, e fica salvo em `data/display.json`. O valor `0` significa todos.
+- Controlando os dois juntos, um ajuste relativo parte da média e deixa ambos no mesmo nível.
+- `minimum_brightness` (10%) impede que a tela fique preta.
+- Se os números estiverem trocados, use `"monitor_order": [2, 1]` em `config/display.json`.
+- A escolha de monitor vale só para o brilho, porque o volume do Windows não é por monitor.
 
 ## Adicionando uma Skill
 

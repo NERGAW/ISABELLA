@@ -35,7 +35,9 @@ Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funciona
 | **Voz** | Atende por "Isabella", entende português e responde com voz feminina |
 | **Conversa** | Conversa com o Claude, lembrando o que foi dito, com um modelo local de reserva |
 | **Programas** | Abre e fecha os aplicativos cadastrados em `config/applications.json` |
-| **Sistema** | Ajusta o volume, captura a tela, suspende, reinicia e desliga |
+| **Som** | Aumenta, diminui ou silencia a saída em uso, seja soundbar ou headset |
+| **Monitores** | Ajusta o brilho de um monitor ou dos dois juntos |
+| **Sistema** | Bloqueia, suspende, reinicia e desliga o PC, captura a tela e informa hora e desempenho |
 | **Pesquisa** | Busca na web quando precisa e mostra as fontes usadas |
 | **Tela** | Descreve o que está aberto e ajuda com mensagens de erro |
 | **Memória** | Guarda preferências e informações quando você pede |
@@ -106,7 +108,10 @@ Diga o comando inteiro, ou diga só "Isabella", espere a resposta e fale em até
 | Diga ou digite | Resultado |
 | --- | --- |
 | "Isabella, abra o Chrome" | Abre o navegador |
-| "Isabella, volume 40" | Ajusta o volume para 40% |
+| "Isabella, volume 40" ou "aumente o volume" | Ajusta o som |
+| "Isabella, brilho 50 no monitor 2" | Ajusta só esse monitor |
+| "Isabella, controle os dois monitores" | O brilho passa a valer para ambos |
+| "Isabella, bloqueie o computador" | Bloqueia o Windows na hora |
 | "Isabella, pesquise notícias sobre inteligência artificial" | Pesquisa e cita as fontes |
 | "Isabella, abre aquele app de conversa dos gamers" | Entende o pedido e abre o Discord |
 | "Isabella, que erro é esse?" | Analisa a janela aberta |
@@ -130,9 +135,20 @@ Os ajustes ficam em `config/`. Os mais usados:
 | `claude.json` | Modelos, histórico enviado e limite de gasto |
 | `intelligence.json` | Modelo local de reserva |
 | `applications.json` | Programas que ela pode abrir e fechar |
+| `display.json` | Brilho mínimo e numeração dos monitores |
 | `modes.json` | Regras de cada modo |
 
 Para ver os microfones disponíveis, use `python -m Isabella.Voice.audio --list-devices`.
+
+### Testar os monitores
+
+O brilho é controlado por DDC/CI, um recurso do próprio monitor. Para testar os seus:
+
+```powershell
+python -m Isabella.Display
+```
+
+Cada monitor muda de brilho por 2 segundos e volta ao normal. Se algum falhar, ligue a opção **DDC/CI** no menu dele.
 
 ## Arquitetura
 
@@ -168,6 +184,7 @@ Isabella/
 ├── Voice/           microfone, ativação, transcrição e fala
 ├── Vision/          captura e leitura da tela e da câmera
 ├── Skills/          ações permitidas no Windows
+├── Display/         monitores e brilho
 ├── Security/        regras de risco, confirmação e dispositivos
 ├── Memory/          memória em SQLite
 ├── Context/         o que está acontecendo agora
@@ -210,7 +227,7 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 1:** auditoria e planejamento
 - [x] **Fase 2:** estabilização, correções e testes automáticos
 - [x] **Fase 3:** integração com o Claude e pesquisa com fontes
-- [ ] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
+- [x] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
 - [ ] **Fase 5:** conversa contínua e ícone na bandeja
 - [ ] **Fase 6:** controle por gestos com a webcam
 - [ ] **Fase 7:** nova interface

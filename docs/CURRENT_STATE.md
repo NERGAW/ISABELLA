@@ -1,6 +1,14 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 3 da reconstrução (integração com o Claude).
+Atualizado em 22/12/2026, na fase 4 da reconstrução (controle do computador).
+
+## Mudanças da fase 4
+
+- Volume relativo, mudo e consulta da saída em uso.
+- Brilho por monitor ou sincronizado, com escolha de monitor persistente.
+- Bloqueio imediato do Windows.
+- Data, hora e dados do PC sem internet.
+- O brilho ainda não foi validado em monitores reais: depende de cada um aceitar DDC/CI.
 
 ## Mudanças da fase 3
 
@@ -112,7 +120,7 @@ TTS remove WAV temporário e SQLite/HTTP/Event Bus têm fechamento explícito.
 
 ## Fora do escopo
 
-- Não há gestos, brilho, seleção de monitores, webcam ao vivo, bloqueio remoto ou alarme.
+- Não há gestos, webcam ao vivo, botão de bloqueio no app ou alarme.
 - O pareamento do celular funciona no servidor, mas o PC ainda não tem tela nem comando para abri-lo e aprová-lo.
 - Não há acesso pela internet: API e WebSocket escutam só em `127.0.0.1`, sem TLS.
 - Não há reconhecimento facial nem biometria.
