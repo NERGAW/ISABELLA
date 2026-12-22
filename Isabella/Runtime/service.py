@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import logging
 import threading
 from time import perf_counter, sleep
 from typing import Callable
+
+
+LOGGER = logging.getLogger("RUNTIME")
 
 
 class ServiceState(str, Enum):
@@ -49,6 +53,8 @@ class Service:
             if not completed or error or result is False:
                 self.state = ServiceState.ERROR
                 self.last_error = "TimeoutError" if not completed else type(error).__name__ if error else "start_returned_false"
+                # Without this line a missing part of the program had no explanation anywhere.
+                LOGGER.error("service=%s did not start: %s", self.name, self.last_error, exc_info=error)
                 return False
             self.state = ServiceState.ONLINE
             self.last_error = None

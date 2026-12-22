@@ -654,4 +654,5 @@ class ApplicationRuntime(IsabellaRuntime):
     def _print_startup_report(self) -> None:
         print(f"\nISABELLA {self.state.value}")
         for service in self.registry.list():
-            print(f"{service.name.upper():<15} {service.state.value}")
+            reason = f" ({service.last_error})" if service.state is ServiceState.ERROR and service.last_error else ""
+            print(f"{service.name.upper():<15} {service.state.value}{reason}")

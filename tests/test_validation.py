@@ -118,9 +118,9 @@ def test_sensitive_actions_always_ask(runtime):
 
 def test_the_program_closes_and_opens_again():
     from Isabella.Runtime import ApplicationRuntime
-    for _ in range(2):
+    for _ in range(8):
         program = ApplicationRuntime.from_config(mode="cli")
-        assert program.start()
+        assert program.start() and program.brain is not None
         assert program.shutdown() is not False
 
 
