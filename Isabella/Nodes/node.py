@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import platform
+import socket
 import uuid
 
 from Isabella.Protocol import PROTOCOL_VERSION
@@ -60,5 +60,5 @@ def detect_primary_capabilities(*, app=None, brain=None, controller=None) -> tup
 
 def create_primary_node(identity_path: Path, *, app=None, brain=None, controller=None) -> Node:
     now = now_iso()
-    return Node(load_or_create_node_id(identity_path), platform.node() or "ISABELLA Primary PC", NodeType.PRIMARY_PC, NodeStatus.ONLINE, PROTOCOL_VERSION, detect_primary_capabilities(app=app, brain=brain, controller=controller), now, now, {"platform": "Windows"}, TrustState.TRUSTED)
+    return Node(load_or_create_node_id(identity_path), socket.gethostname() or "ISABELLA Primary PC", NodeType.PRIMARY_PC, NodeStatus.ONLINE, PROTOCOL_VERSION, detect_primary_capabilities(app=app, brain=brain, controller=controller), now, now, {"platform": "Windows"}, TrustState.TRUSTED)
 

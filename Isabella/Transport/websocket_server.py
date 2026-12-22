@@ -584,11 +584,11 @@ class WebSocketNodeServer:
                 "notifications": self.notifications.diagnostics() if self.notifications else {}}
 
     def shutdown(self) -> bool:
-        if not self._thread:
+        if not self._thread or not self._thread.is_alive():
             return True
         future = asyncio.run_coroutine_threadsafe(self._shutdown_async(), self._loop)
         try:
-            future.result(timeout=3)
+            future.result(timeout=5)
         finally:
             self._loop.call_soon_threadsafe(self._loop.stop)
             self._thread.join(3)
@@ -597,12 +597,21 @@ class WebSocketNodeServer:
     async def _shutdown_async(self) -> None:
         with self._lock:
             sockets = list(self._sockets.values())
-        await asyncio.gather(*(socket.close(code=1001, reason="server shutdown") for socket in sockets), return_exceptions=True)
+        # A phone that lost its network never answers the goodbye, and closing must not wait for it.
+        goodbyes = [asyncio.create_task(socket.close(code=1001, reason="server shutdown")) for socket in sockets]
+        if goodbyes:
+            await asyncio.wait(goodbyes, timeout=1)
+        for socket in sockets:
+            if socket.transport:
+                socket.transport.abort()
         self._remote_task.cancel()
         for server in (self._server, self._remote_server):
             if server:
                 server.close()
-                await server.wait_closed()
+                try:
+                    await asyncio.wait_for(server.wait_closed(), 1)
+                except asyncio.TimeoutError:
+                    LOGGER.info("closed without waiting for an unfinished connection")
         self._remote_server, self.remote_address = None, None
 
     def _emit(self, event_type, payload: dict[str, Any]) -> None:
