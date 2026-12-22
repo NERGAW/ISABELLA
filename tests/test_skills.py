@@ -5,6 +5,7 @@ import pytest
 from Isabella.Intelligence.brain import Brain
 from Isabella.Intelligence.models import Plan, PlanStep
 from Isabella.Skills.applications import ApplicationResolver
+from Isabella.Skills.audio import create_audio_skills
 from Isabella.Skills.base import ParameterSpec, RiskLevel, SkillDefinition, SkillResult
 from Isabella.Skills.browser import create_browser_skills, normalize_url
 from Isabella.Skills.registry import SkillRegistry
@@ -101,7 +102,7 @@ def test_browser_requires_target():
 @pytest.mark.parametrize("value", [-1, 101])
 def test_volume_boundaries(value):
     registry = SkillRegistry()
-    volume = next(skill for skill in create_system_skills() if skill.id == "system.set_volume")
+    volume = next(skill for skill in create_audio_skills() if skill.id == "system.set_volume")
     registry.register(volume)
 
     result = registry.execute("system.set_volume", {"value": value})
