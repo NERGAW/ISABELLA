@@ -231,7 +231,12 @@ PRONUNCIATIONS = {
 
 
 def prepare_for_speech(text: str) -> str:
-    spoken = text
+    # Sources and Markdown are for the screen; read aloud they are only noise.
+    spoken = re.split(r"\n+Fontes:\s*\n", text, maxsplit=1)[0]
+    spoken = re.sub(r"\[([^\]]+)\]\((?:https?://)[^)]+\)", r"\1", spoken)
+    spoken = re.sub(r"https?://\S+", "", spoken)
+    spoken = re.sub(r"(?m)^\s*(?:#{1,6}|[-*])\s+", "", spoken)
+    spoken = re.sub(r"\*\*|`", "", spoken).strip()
     for source, replacement in PRONUNCIATIONS.items():
         spoken = re.sub(rf"\b{re.escape(source)}\b", replacement, spoken, flags=re.IGNORECASE)
     return spoken

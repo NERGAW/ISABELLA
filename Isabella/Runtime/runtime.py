@@ -278,6 +278,9 @@ class ApplicationRuntime(IsabellaRuntime):
     def _health_intelligence(self):
         if not self.brain:
             return False
+        assistant = getattr(self.brain, "assistant", None)
+        if assistant and assistant.health_check():
+            return ServiceState.ONLINE
         return ServiceState.ONLINE if self.brain.llm.health_check() else ServiceState.DEGRADED
 
     def _on_mode_changed(self, event):

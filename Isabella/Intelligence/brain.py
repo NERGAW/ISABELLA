@@ -3,11 +3,13 @@
 import logging
 import re
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 
 from .llm import OllamaProvider, ProviderUnavailableError, load_intelligence_config
-from .models import BrainResponse, Intent, Plan, SkillRequest
+from .claude.base import ClaudeError
+from .models import BrainResponse, Intent, Plan, PlanStep, SkillRequest
 from .planner import Planner
 from .router import Router
 from Isabella.Skills import SkillRegistry, build_default_registry, create_diagnostics_skill, create_scheduler_skills, create_mode_skill
@@ -24,14 +26,17 @@ from Isabella.Vision import VisionManager
 from Isabella.Events import EventPriority, EventType, reset_correlation_id, set_correlation_id
 from Isabella.Security import ConfirmationRequest, SecurityPolicyEngine
 from Isabella.Diagnostics import DiagnosticsManager
+from Isabella.Research.models import Source
 
 
 LOGGER = logging.getLogger("BRAIN")
 PERFORMANCE = logging.getLogger("PERFORMANCE")
+LOCAL_UNAVAILABLE = "O modelo de IA local está indisponível no momento."
+EXPLICIT_RESEARCH = re.compile(r"\b(?:pesquis\w*|busque|procure|noticias?|fontes?)\b")
 
 
 class Brain:
-    def __init__(self, llm: OllamaProvider, router: Router | None = None, planner: Planner | None = None, registry: SkillRegistry | None = None, memory: MemoryManager | None = None, context: ContextManager | None = None, vision: VisionManager | None = None, event_bus=None, security=None, diagnostics=None, research=None, scheduler=None, api=None, nodes=None, transport=None, sessions=None, notifications=None, modes=None) -> None:
+    def __init__(self, llm: OllamaProvider, router: Router | None = None, planner: Planner | None = None, registry: SkillRegistry | None = None, memory: MemoryManager | None = None, context: ContextManager | None = None, vision: VisionManager | None = None, event_bus=None, security=None, diagnostics=None, research=None, scheduler=None, api=None, nodes=None, transport=None, sessions=None, notifications=None, modes=None, assistant=None) -> None:
         self.llm = llm
         self.router = router or Router()
         self.event_bus = event_bus
@@ -45,6 +50,8 @@ class Brain:
         self.sessions = sessions
         self.notifications = notifications
         self.modes = modes
+        self.assistant = assistant
+        self._announced_failure = None
         self.planner = planner or Planner(router=self.router, event_bus=event_bus)
         self.registry = registry
         self.memory = memory
@@ -76,6 +83,8 @@ class Brain:
             event_bus=event_bus,
             security=security,
         )
+        from .claude import build_assistant
+        brain.assistant = build_assistant()
         from Isabella.Modes import ModeManager
         brain.modes = ModeManager.from_config(event_bus=event_bus, context=context)
         registry.register(create_mode_skill(brain.modes))
@@ -168,6 +177,18 @@ class Brain:
             self._finalize_conversation(text, result.message)
             return result
         router_ms = router_ms if router_ms is not None else (perf_counter() - router_started) * 1000
+        failure_note = ""
+        needs_assistant = intent in {Intent.CONVERSATION, Intent.RESEARCH} or (
+            not contextual_request and "://" not in text and self.router.is_mixed(text)
+        )
+        if needs_assistant and self._assistant_allowed(mode_policy):
+            try:
+                result = self._ask_assistant(text, intent, mode_policy, request_id)
+                self._announced_failure = None
+                self._finish(text, result, started, request_id, input_source)
+                return result
+            except ClaudeError as exc:
+                failure_note = self._failure_note(exc)
         llm_ms = planner_ms = skill_ms = research_ms = 0.0
         if intent == Intent.CONVERSATION:
             stage_started = perf_counter()
@@ -185,7 +206,7 @@ class Brain:
                 message = topic or self.llm.chat(prompt)
             except ProviderUnavailableError:
                 LOGGER.error("Intelligence provider is unavailable")
-                message = "O provedor de inteligência está indisponível no momento."
+                message = LOCAL_UNAVAILABLE
             llm_ms = (perf_counter() - stage_started) * 1000
             result = BrainResponse(intent, message)
         elif intent == Intent.RESEARCH:
@@ -223,6 +244,10 @@ class Brain:
             skill_ms = (perf_counter() - stage_started) * 1000
             message = skill_results[-1].message if skill_results else (plan.error or "Plano criado, mas não executado.")
             result = BrainResponse(intent, message, plan=plan, skill_results=skill_results)
+        if failure_note:
+            if result.message == LOCAL_UNAVAILABLE:
+                failure_note = failure_note.replace("Estou usando o modelo local porque", "Não consegui usar o Claude:")
+            result = replace(result, message=f"{failure_note}\n\n{result.message}")
         latency = (perf_counter() - started) * 1000
         self.latencies_ms.append(latency)
         LOGGER.info("response_type=%s latency_ms=%.3f", result.response_type.value, latency)
@@ -234,6 +259,65 @@ class Brain:
         if self.context:
             self.context.record_conversation(text, result.message)
         return result
+
+    def _assistant_allowed(self, policy) -> bool:
+        # Privacy and Offline modes keep every word on this computer.
+        return bool(self.assistant) and not (policy and policy.network_policy == "local_only")
+
+    def _ask_assistant(self, text: str, intent: Intent, policy, request_id: str) -> BrainResponse:
+        history = list(self.memory.working_memory) if self.memory else []
+        memories = "\n".join(
+            f"- {record.key.replace('_', ' ')}: {record.value}" for record in self.memory.search(text)
+        ) if self.memory else ""
+        context = self.context.relevant_context(text) if self.context else ""
+        web_allowed = not policy or policy.research_allowed
+        if intent == Intent.RESEARCH and EXPLICIT_RESEARCH.search(self.router.normalize_text(text)):
+            reply = self.assistant.research(text, history=history, memories=memories, context=context)
+        else:
+            skills = [
+                item for item in (self.registry.list() if self.registry else ())
+                if not policy or policy.allows_skill(item.id)
+            ]
+            reply = self.assistant.respond(
+                text, skills=skills, history=history, memories=memories, context=context, web_allowed=web_allowed,
+            )
+        if reply.actions:
+            return self._run_assistant_actions(reply, request_id)
+        if reply.researched:
+            sources = tuple(Source.create(item.title, item.url, "", "") for item in reply.sources)
+            message = reply.text
+            if sources:
+                message = f"{message}\n\nFontes:\n{self.research.build_citations(sources) if self.research else ''}".rstrip()
+            return BrainResponse(Intent.RESEARCH, message, sources=sources)
+        return BrainResponse(Intent.CONVERSATION, reply.text)
+
+    def _run_assistant_actions(self, reply, request_id: str) -> BrainResponse:
+        """Actions chosen by Claude pass through the same Registry and Security as any other."""
+        steps = [
+            PlanStep(index, item.skill, item.arguments, [index - 1] if index > 1 else [])
+            for index, item in enumerate(reply.actions, 1)
+        ]
+        plan = Plan(steps)
+        results = self._execute_plan(plan, request_id)
+        outcome = " ".join(result.message for result in results)
+        message = f"{reply.text} {outcome}".strip()
+        if len(steps) == 1:
+            return BrainResponse(Intent.SINGLE_SKILL, message, skill_request=reply.actions[0], skill_results=results)
+        return BrainResponse(Intent.MULTI_STEP, message, plan=plan, skill_results=results)
+
+    def _failure_note(self, error: ClaudeError) -> str:
+        """Tell the user once why the local model is answering."""
+        if self._announced_failure is error.kind:
+            return ""
+        self._announced_failure = error.kind
+        return f"Estou usando o modelo local porque {error.explanation}."
+
+    def _finish(self, text: str, result: BrainResponse, started: float, request_id: str, input_source: str) -> None:
+        latency = (perf_counter() - started) * 1000
+        self.latencies_ms.append(latency)
+        LOGGER.info("response_type=%s latency_ms=%.3f", result.response_type.value, latency)
+        PERFORMANCE.debug("request_id=%s input_source=%s assistant=%s total_ms=%.3f", request_id, input_source, self.assistant.model, latency)
+        self._finalize_conversation(text, result.message)
 
     def _handle_visual_research(self, text: str, input_source: str) -> BrainResponse | None:
         """Research something visible on screen, such as an error message."""
@@ -488,6 +572,8 @@ class Brain:
             self.context.shutdown()
         if self.memory:
             self.memory.close()
+        if self.assistant:
+            self.assistant.close()
         close = getattr(self.llm, "close", None)
         if close:
             close()

@@ -102,6 +102,16 @@ class DiagnosticsManager:
                 available = None if not expensive or not can_list_models else any(name == model or name.split(":")[0] == str(model).split(":")[0] for name in models)
                 details = {"reachable": reachable, "model": model, "model_available": available, **latency_details(llm), "recent_errors": len(getattr(llm, "recent_errors", ())) }
                 return (HealthStatus.ONLINE if reachable and available is not False else HealthStatus.DEGRADED if reachable else HealthStatus.OFFLINE), details
+            if subsystem is Subsystem.CLAUDE:
+                assistant = getattr(brain, "assistant", None)
+                if assistant is None:
+                    return HealthStatus.UNKNOWN, {"enabled": False}
+                error = getattr(assistant, "last_error", None)
+                details = {"enabled": True, "model": assistant.model, "last_error": error.kind.value if error else None, **latency_details(assistant)}
+                if error:
+                    return HealthStatus.DEGRADED, details
+                # Asking the provider starts a program, so frequent checks rely on the last answer.
+                return (HealthStatus.ONLINE if not expensive or assistant.health_check() else HealthStatus.OFFLINE), details
             if subsystem in {Subsystem.ROUTER, Subsystem.PLANNER}:
                 component = getattr(brain, subsystem.value.lower(), None)
                 return (HealthStatus.ONLINE if component else HealthStatus.OFFLINE), latency_details(component) if component else {}

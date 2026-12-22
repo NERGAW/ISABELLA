@@ -21,6 +21,7 @@ class HealthStatus(str, Enum):
 class Subsystem(str, Enum):
     CORE = "CORE"
     LLM = "LLM"
+    CLAUDE = "CLAUDE"
     ROUTER = "ROUTER"
     PLANNER = "PLANNER"
     SKILLS = "SKILLS"

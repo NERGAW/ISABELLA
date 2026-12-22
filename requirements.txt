@@ -1,4 +1,5 @@
 # Versões fixadas e testadas com Python 3.13. Atualize uma de cada vez e rode os testes.
+anthropic==2.24.0
 av==19.1.0
 cryptography==50.0.2
 edge-tts==7.4.2

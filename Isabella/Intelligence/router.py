@@ -94,6 +94,15 @@ class Router:
             or (OPEN_KNOWN.match(order) and any(target in order for target in KNOWN_TARGETS))
         )
 
+    def is_mixed(self, text: str) -> bool:
+        """True when an order comes together with something that is not an order."""
+        normalized = self.normalize_text(text)
+        clauses = [part.strip() for part in re.split(r"\b(?:e depois|depois|e entao|e)\b|[,;.?!]", normalized) if part.strip()]
+        # Courtesy and the name alone say nothing that needs an answer.
+        meaningful = [clause for clause in clauses if LEAD.sub("", clause, count=1).strip()]
+        orders = sum(self._is_action(clause) for clause in meaningful)
+        return 0 < orders < len(meaningful)
+
     def skill_request(self, text: str) -> SkillRequest:
         normalized = self.normalize_text(text)
         mode_match = re.search(r"\bmodo\s+(normal|engenharia|engineering|privacidade|privacy|offline|movel|mobile)\b", normalized)

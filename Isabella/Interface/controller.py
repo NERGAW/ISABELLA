@@ -74,6 +74,7 @@ class InterfaceController(QObject):
         self.update_subsystem("CORE", "ONLINE")
         self.update_subsystem("SKILLS", "ONLINE" if self.brain.registry else "DEGRADED")
         self.update_subsystem("PLANNER", "ONLINE")
+        self._check_assistant()
         memory = getattr(self.brain, "memory", None)
         self.update_subsystem("MEMORY", getattr(memory, "status", "OFFLINE"))
         context = getattr(self.brain, "context", None)
@@ -99,6 +100,15 @@ class InterfaceController(QObject):
         LOGGER.info("started")
         if context:
             self.context_changed.emit(context.get_snapshot())
+
+    def _check_assistant(self) -> None:
+        assistant = getattr(self.brain, "assistant", None)
+        if not assistant:
+            return
+        worker = FunctionWorker(assistant.health_check)
+        worker.signals.result.connect(lambda healthy, latency: self.update_subsystem("CLAUDE", "ONLINE" if healthy else "OFFLINE"))
+        worker.signals.error.connect(lambda error: self.update_subsystem("CLAUDE", "ERROR"))
+        self._start_worker(worker)
 
     def _start_health_check(self) -> None:
         worker = FunctionWorker(self.brain.llm.health_check)
@@ -161,6 +171,9 @@ class InterfaceController(QObject):
     @Slot(object, float)
     def _handle_brain_response(self, response, latency_ms: float) -> None:
         self.backend_latency.emit(latency_ms)
+        assistant = getattr(self.brain, "assistant", None)
+        if assistant and response.response_type.value in {"conversation", "research"}:
+            self.update_subsystem("CLAUDE", "DEGRADED" if assistant.last_error else "ONLINE")
         self.add_message(MessageRole.ISABELLA, response.message, MessageType.ACTION)
         LOGGER.info("response received latency_ms=%.2f", latency_ms)
         pending = next((result for result in response.skill_results if result.status == "confirmation_required"), None)

@@ -1,0 +1,22 @@
+{
+  "provider": "claude_plan",
+  "timeout_seconds": 60,
+  "research_timeout_seconds": 120,
+  "history_messages": 12,
+  "share_memories": true,
+  "claude_code_path": null,
+  "plan_models": {"chat": "haiku", "deep": "sonnet", "research": "sonnet"},
+  "api_models": {"chat": "claude-haiku-5-5", "deep": "claude-sonnet-5-6", "research": "claude-haiku-5-5"},
+  "max_tokens": 4000,
+  "max_searches": 4,
+  "monthly_limit_usd": 5.0,
+  "usage_file": "data/claude_usage.json",
+  "prices_usd_per_million": {
+    "models": {
+      "claude-haiku-5-5": {"input": 0.1, "output": 0.5},
+      "claude-sonnet-5-6": {"input": 2.0, "output": 10.0},
+      "claude-opus-5-6": {"input": 4.0, "output": 20.0}
+    },
+    "web_search_per_thousand": 10.0
+  }
+}
