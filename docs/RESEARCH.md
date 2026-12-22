@@ -1,5 +1,7 @@
 # Pesquisa web e fontes externas
 
+> Com o Claude ativo, a pesquisa é feita por ele (veja `INTELLIGENCE.md`). O que está abaixo vale para a pesquisa de reserva, com o modelo local.
+
 ## Decisão de pesquisa
 
 Research é um subsistema externo opcional. Ele não substitui o LLM local e não

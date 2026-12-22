@@ -20,7 +20,7 @@
 
 A **ISABELLA** é uma assistente pessoal que conversa por voz ou texto, controla o PC e guarda o que você pede para lembrar. O nome vem de *Intelligent System for Adaptive Behavior, Environment, Learning, Logic and Assistance*.
 
-Ela é **local-first**: a IA, o reconhecimento de fala e a memória rodam no seu computador. Só a voz neural e a pesquisa na web usam a internet.
+Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funcionando sem internet com um modelo local. O reconhecimento de fala, a leitura da tela e a memória ficam no seu computador.
 
 <p align="center">
   <img src="docs/assets/hud.png" alt="Janela da ISABELLA com a conversa à esquerda e o estado de cada sistema à direita" width="820">
@@ -33,14 +33,14 @@ Ela é **local-first**: a IA, o reconhecimento de fala e a memória rodam no seu
 | Área | O que faz |
 | --- | --- |
 | **Voz** | Atende por "Isabella", entende português e responde com voz feminina |
-| **Conversa** | Responde com um modelo local pelo Ollama |
+| **Conversa** | Conversa com o Claude, lembrando o que foi dito, com um modelo local de reserva |
 | **Programas** | Abre e fecha os aplicativos cadastrados em `config/applications.json` |
 | **Sistema** | Ajusta o volume, captura a tela, suspende, reinicia e desliga |
-| **Pesquisa** | Busca na web e mostra as fontes |
+| **Pesquisa** | Busca na web quando precisa e mostra as fontes usadas |
 | **Tela** | Descreve o que está aberto e ajuda com mensagens de erro |
 | **Memória** | Guarda preferências e informações quando você pede |
 | **Agenda** | Cria lembretes e tarefas únicas ou recorrentes |
-| **Privacidade** | Modos Privacidade e Offline, que bloqueiam a pesquisa externa |
+| **Privacidade** | Modos Privacidade e Offline, que não enviam nada ao Claude nem à web |
 
 Ações críticas, como desligar o PC, só acontecem depois da sua confirmação.
 
@@ -67,6 +67,38 @@ ollama pull qwen3-vl:2b
 > [!NOTE]
 > O modelo de reconhecimento de fala é baixado no primeiro comando de voz, que por isso demora mais.
 
+## Conectar ao Claude
+
+Há dois caminhos. Você escolhe um e pode trocar quando quiser.
+
+| | Seu plano (padrão) | API |
+| --- | --- | --- |
+| **Precisa de** | Assinatura Pro ou superior e o Claude Code no PC | Chave e créditos no [Claude Console](https://platform.claude.com/) |
+| **Custo** | Usa o limite da sua assinatura | Pago por uso, com teto mensal de US$ 5 configurável |
+| **Uso** | Só você, com o seu login | Necessário para distribuir o projeto a outras pessoas |
+
+**Pelo plano:** instale o Claude Code, abra um novo terminal e entre com a sua conta.
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+claude auth login
+```
+
+**Pela API:** copie `.env.example` para `.env` e preencha as duas linhas.
+
+```ini
+ISABELLA_PROVIDER=claude_api
+ANTHROPIC_API_KEY=sua-chave
+```
+
+Para conferir a conexão:
+
+```powershell
+python -m Isabella.Intelligence.claude
+```
+
+Sem conexão ou sem limite, a ISABELLA avisa e passa a usar o modelo local.
+
 ## Como usar
 
 Diga o comando inteiro, ou diga só "Isabella", espere a resposta e fale em até 8 segundos.
@@ -76,9 +108,10 @@ Diga o comando inteiro, ou diga só "Isabella", espere a resposta e fale em até
 | "Isabella, abra o Chrome" | Abre o navegador |
 | "Isabella, volume 40" | Ajusta o volume para 40% |
 | "Isabella, pesquise notícias sobre inteligência artificial" | Pesquisa e cita as fontes |
+| "Isabella, abre aquele app de conversa dos gamers" | Entende o pedido e abre o Discord |
 | "Isabella, que erro é esse?" | Analisa a janela aberta |
 | "Isabella, me lembre de beber água daqui a 30 minutos" | Cria um lembrete, após confirmação |
-| "Isabella, modo privacidade" | Bloqueia a pesquisa externa e usa a voz local |
+| "Isabella, modo privacidade" | Deixa de usar o Claude e a web, e usa a voz local |
 
 Outras formas de abrir:
 
@@ -94,7 +127,8 @@ Os ajustes ficam em `config/`. Os mais usados:
 | Arquivo | O que muda |
 | --- | --- |
 | `voice.json` | Microfone, nomes de ativação, voz e resposta ao ser chamada |
-| `intelligence.json` | Modelo de IA e tempo de espera |
+| `claude.json` | Modelos, histórico enviado e limite de gasto |
+| `intelligence.json` | Modelo local de reserva |
 | `applications.json` | Programas que ela pode abrir e fechar |
 | `modes.json` | Regras de cada modo |
 
@@ -102,17 +136,19 @@ Para ver os microfones disponíveis, use `python -m Isabella.Voice.audio --list-
 
 ## Arquitetura
 
-Todo pedido segue o mesmo caminho. A IA nunca executa nada diretamente: ela responde, e só as ações cadastradas (*Skills*) mexem no Windows, depois de passar pela segurança.
+Todo pedido segue o mesmo caminho. A IA nunca executa nada diretamente: ela escolhe entre as ações cadastradas (*Skills*), e a segurança decide se elas podem rodar.
 
 ```mermaid
 flowchart LR
     V[Voz] --> R
     H[Janela ou terminal] --> R
     M[App Android] --> P[Autenticação] --> R
-    R{Router} -->|conversa| L[Ollama]
-    R -->|pesquisa| W[Web com fontes]
+    R{Router} -->|conversa| L[Claude]
+    L -->|precisa confirmar| W[Web com fontes]
+    L -->|pede uma ação| S
+    L -.->|sem conexão| Q[Modelo local] --> O
     R -->|tela| T[Visão local]
-    R -->|ação| S[Segurança]
+    R -->|ordem direta| S[Segurança]
     S -->|permitida| K[Skills do Windows]
     S -->|crítica| C[Confirmação] --> K
     L --> O[Texto e voz]
@@ -158,6 +194,9 @@ tools/               utilitários de desenvolvimento
 
 ## Segurança e privacidade
 
+- **O que vai para a Anthropic:** a sua mensagem, as últimas 12 da conversa e as lembranças ligadas ao assunto. Mensagens com senhas ou tokens ficam de fora do histórico.
+- **O que não vai:** áudio, imagens da tela e da câmera. Nos modos Privacidade e Offline, nada é enviado.
+- A consulta que lê a web não pode pedir ações, então uma página não consegue comandar o seu PC.
 - Fala sem o nome dela é descartada, sem ir para o log.
 - A API e a conexão com o celular só escutam no próprio PC por padrão.
 - Dispositivos usam chave criptográfica própria e podem ser revogados.
@@ -170,7 +209,7 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 
 - [x] **Fase 1:** auditoria e planejamento
 - [x] **Fase 2:** estabilização, correções e testes automáticos
-- [ ] **Fase 3:** integração com o Claude e pesquisa com fontes
+- [x] **Fase 3:** integração com o Claude e pesquisa com fontes
 - [ ] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
 - [ ] **Fase 5:** conversa contínua e ícone na bandeja
 - [ ] **Fase 6:** controle por gestos com a webcam

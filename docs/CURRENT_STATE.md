@@ -1,6 +1,15 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 2 da reconstrução (estabilização).
+Atualizado em 22/12/2026, na fase 3 da reconstrução (integração com o Claude).
+
+## Mudanças da fase 3
+
+- Conversa, escolha de ações e pesquisa passam pelo Claude, com o Ollama de reserva. Detalhes em `docs/INTELLIGENCE.md`.
+- Dois caminhos: a assinatura do usuário, pelo Claude Code, ou a API oficial, com teto de gasto mensal.
+- A conversa tem histórico, e a ISABELLA sabe a data e a hora.
+- Modos Privacidade e Offline não enviam nada ao Claude.
+- Fontes, links e marcações de texto não são mais lidos em voz alta.
+- O caminho pelo plano foi testado com o Claude real. O da API foi testado com um servidor simulado, sem chave real.
 
 ## Mudanças da fase 2
 
@@ -95,7 +104,7 @@ TTS remove WAV temporário e SQLite/HTTP/Event Bus têm fechamento explícito.
 
 ## Limites conhecidos
 
-- Conversa depende do Ollama local e continua sendo o maior custo de latência.
+- Sem Claude nem Ollama, só as ordens diretas funcionam.
 - A primeira transcrição inclui carga do Whisper e eleva RAM temporariamente.
 - Edge TTS depende de rede; SAPI permanece como fallback local.
 - Reconhecimento de voz pode perder precisão em ambiente ruidoso.
@@ -103,7 +112,7 @@ TTS remove WAV temporário e SQLite/HTTP/Event Bus têm fechamento explícito.
 
 ## Fora do escopo
 
-- Não há Claude, gestos, brilho, seleção de monitores, webcam ao vivo, bloqueio remoto ou alarme.
+- Não há gestos, brilho, seleção de monitores, webcam ao vivo, bloqueio remoto ou alarme.
 - O pareamento do celular funciona no servidor, mas o PC ainda não tem tela nem comando para abri-lo e aprová-lo.
 - Não há acesso pela internet: API e WebSocket escutam só em `127.0.0.1`, sem TLS.
 - Não há reconhecimento facial nem biometria.
