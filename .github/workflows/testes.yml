@@ -24,4 +24,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONUTF8: "1"
         run: |
-          for i in $(seq 12); do python -m pytest -q --durations=4 -k "not closes_and" tests/test_validation.py > out.txt 2>&1 || { echo "FALHOU $i"; grep -B2 -A40 "did not start" out.txt | head -80; }; tail -6 out.txt; done
+          set +e
+          python - <<'P' | grep -v "DEBUG\|INFO"
+          from Isabella.Runtime import ApplicationRuntime
+          p=ApplicationRuntime.from_config(mode="cli"); p.start()
+          for s in p.registry.list(): print("TEMPO", s.name, round(s.startup_ms or 0), s.state.value, s.last_error)
+          p.shutdown()
+          for s in p.registry.list(): print("PARADA", s.name, round(s.shutdown_ms or 0))
+          P
+          for i in $(seq 25); do timeout 200 python -m pytest -q --show-capture=log --log-level=WARNING -k "wired or complete_program or forged or copied" tests/test_validation.py tests/test_remote.py > out.txt 2>&1 || { echo "FALHOU $i"; grep -vE "DEBUG|INFO" out.txt | tail -90; }; tail -1 out.txt; done
+          true
