@@ -1,6 +1,20 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Checkpoint validado em 15/08/2026 após a Fase 25.
+Atualizado em 22/12/2026, na fase 2 da reconstrução (estabilização).
+
+## Mudanças da fase 2
+
+- Removidos: Agents, Digital Twin, Knowledge Graph, Skill Forge, Automations, Home e MCP. O código continua no histórico do Git, no commit `9abcb39`. A pesquisa sobre algo visível na tela, que dependia de Agents, foi mantida no Brain.
+- Perguntas que apenas citam "volume", "desligar" ou "GitHub" não disparam mais ações.
+- "Isabella" sozinha abre uma janela de comando; variações do nome são aceitas.
+- A fala não é mais cortada pelo silêncio anterior a ela.
+- Fala sem a palavra de ativação não é publicada nem gravada em log.
+- O servidor atende comandos durante um chat e entrega a confirmação uma única vez.
+- Confirmar ações críticas pelo celular exige liberação explícita no PC.
+- O Control Center volta a exibir dados reais.
+- Versões das dependências fixadas; testes automáticos em Windows.
+
+Benchmarks e medições abaixo são de agosto de 2026 e não foram refeitos.
 
 ## Arquitetura operacional
 
@@ -18,9 +32,9 @@ Voice Input / HUD / CLI
   ↓
 Router → Brain → Planner (quando composto) / Skill Registry
   ↓
-Security Policy Engine (inclusive Skill Forge e ações de Automations)
+Security Policy Engine 
   ↓
-Executor allowlisted local / MCP Tool Registry / Research Manager
+Executor allowlisted local / Research Manager
   ↓
 Context + Memory + Event Bus
   ↓
@@ -42,15 +56,9 @@ LLM podem falhar isoladamente; Core, Skills locais, HUD/CLI e shutdown continuam
 - Vision sob demanda para tela, janela e câmera sem captura contínua.
 - Compreensão multimodal local sob demanda com `qwen3-vl:2b`, imagem reduzida e
   contexto apenas textual/estruturado.
-- Diagnostics para 21 subsistemas, métricas e histórico limitado.
-- MCP modular com `stdio` e Streamable HTTP oficiais, desligado de conexões por
-  padrão e sempre subordinado ao Security Policy Engine local.
+- Diagnostics para 18 subsistemas, métricas e histórico limitado.
 - Research sob demanda com fontes consultadas, citações, fetch público protegido
   e cache curto limitado.
-- Skill Forge declarativa para compor Skills existentes, com validação estática,
-  sandbox sem efeitos, testes obrigatórios, aprovação e habilitação separadas.
-- Automations Engine orientado ao Event Bus, com regras em SQLite próprio,
-  condições limitadas, cooldown, proteção de cadeia e ações sujeitas ao Security.
 - Scheduler timezone-aware para tarefas únicas, intervalos, recorrência diária e
   semanal, com SQLite próprio, política de tarefas perdidas e worker eficiente.
 - API REST local em `127.0.0.1`, autenticada por token fora do Git, com rotas
@@ -94,10 +102,9 @@ TTS remove WAV temporário e SQLite/HTTP/Event Bus têm fechamento explícito.
 
 ## Fora do escopo
 
-Não existem servidores MCP configurados, reconhecimento facial, biometria, Nodes
+Não existem reconhecimento facial, biometria, Nodes
 ou contas externas conectadas neste checkpoint. Research não realiza login nem
-navegação autônoma complexa. A Skill Forge não gera nem executa código arbitrário,
-não instala dependências e não cria Skills automaticamente durante conversas.
+navegação autônoma complexa.
 Não há Nodes, cron complexo nem APIs externas. A interpretação temporal aceita
 somente formas determinísticas documentadas e pede clarificação em ambiguidades.
 A API não abre firewall, não escuta na internet por padrão e não possui endpoint
