@@ -39,6 +39,8 @@ PAUSE_SECONDS = {
 # Pairing, revoking and scheduling keep their own explicit flows.
 AI_SKILLS = (
     "applications.open", "applications.close", "browser.open_url", "system.screenshot", "system.set_volume",
+    "system.adjust_volume", "system.mute", "system.get_volume", "system.lock", "system.info",
+    "display.set_brightness", "display.adjust_brightness", "display.select_monitor", "display.status",
     "system.sleep", "system.shutdown", "system.restart", "system.shutdown_timer", "system.set_mode",
     "system.diagnostics", "vision.capture_screen", "vision.capture_active_window", "vision.capture_camera",
     "scheduler.list",
@@ -250,7 +252,12 @@ HINTS = {
     "applications.open": "name: chrome, discord, steam, whatsapp, vscode, notepad, calculator ou explorer",
     "applications.close": "name: igual a applications.open",
     "browser.open_url": "url: endereço completo com https://",
-    "system.set_volume": "value: número inteiro de 0 a 100; sem número exato, pergunte qual",
+    "system.set_volume": "value: número inteiro de 0 a 100",
+    "system.adjust_volume": "delta: quanto mudar, de -100 a 100; use 10 ou -10 quando não houver número",
+    "system.mute": "muted: true para tirar o som, false para voltar",
+    "display.set_brightness": "value: de 0 a 100; monitor (opcional): 1, 2 ou 0 para todos",
+    "display.adjust_brightness": "delta: de -100 a 100, 10 ou -10 quando não houver número; monitor (opcional): 1, 2 ou 0 para todos",
+    "display.select_monitor": "monitor: 1, 2 ou 0 para controlar todos juntos",
     "system.shutdown_timer": "minutes: número inteiro maior que zero",
     "system.set_mode": "mode: normal, engenharia, privacidade, offline ou movel",
     "system.diagnostics": "detailed: true ou false",

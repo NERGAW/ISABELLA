@@ -51,6 +51,7 @@ class Brain:
         self.notifications = notifications
         self.modes = modes
         self.assistant = assistant
+        self.display = None
         self._announced_failure = None
         self.planner = planner or Planner(router=self.router, event_bus=event_bus)
         self.registry = registry
@@ -83,6 +84,11 @@ class Brain:
             event_bus=event_bus,
             security=security,
         )
+        from Isabella.Display import DisplayManager
+        from Isabella.Skills import create_display_skills
+        brain.display = DisplayManager.from_config()
+        for definition in create_display_skills(brain.display):
+            registry.register(definition)
         from .claude import build_assistant
         brain.assistant = build_assistant()
         from Isabella.Modes import ModeManager
