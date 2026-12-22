@@ -1,6 +1,13 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 5 da reconstrução (voz contínua).
+Atualizado em 22/12/2026, na fase 6 da reconstrução (gestos).
+
+## Mudanças da fase 6
+
+- Volume, brilho e escolha de monitor com as mãos. Detalhes em `docs/GESTURES.md`.
+- A webcam tem um único dono, compartilhado por gestos e fotos, e o ícone mostra quando está em uso.
+- `opencv-python` virou `opencv-contrib-python`, exigido pelo MediaPipe. Os dois não convivem: recrie o `.venv`.
+- A mão aberta apontada para a câmera ainda não foi validada em uma webcam real.
 
 ## Mudanças da fase 5
 

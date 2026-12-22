@@ -26,6 +26,7 @@ Comece pelo [README principal](../README.md) para instalar e usar. Aqui estão o
 | --- | --- |
 | [Entrada de voz](VOICE_INPUT.md) | Microfone, ativação e transcrição |
 | [Saída de voz](VOICE_OUTPUT.md) | Vozes, fila e cache |
+| [Gestos](GESTURES.md) | Controle com as mãos pela webcam |
 | [Interface](INTERFACE.md) | Janela principal |
 | [Control Center](CONTROL_CENTER.md) | Painel técnico |
 | [Modos](MODES.md) | Normal, Engenharia, Privacidade, Offline e Móvel |

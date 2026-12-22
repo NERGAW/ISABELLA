@@ -38,6 +38,7 @@ Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funciona
 | **Programas** | Abre e fecha os aplicativos cadastrados em `config/applications.json` |
 | **Som** | Aumenta, diminui ou silencia a saída em uso, seja soundbar ou headset |
 | **Monitores** | Ajusta o brilho de um monitor ou dos dois juntos |
+| **Gestos** | Ajusta volume e brilho com a altura da mão e escolhe o monitor com os dedos |
 | **Sistema** | Bloqueia, suspende, reinicia e desliga o PC, captura a tela e informa hora e desempenho |
 | **Pesquisa** | Busca na web quando precisa e mostra as fontes usadas |
 | **Tela** | Descreve o que está aberto e ajuda com mensagens de erro |
@@ -114,6 +115,7 @@ Fechar a janela não encerra a ISABELLA. Para sair, clique com o botão direito 
 | "Isabella, volume 40" ou "aumente o volume" | Ajusta o som |
 | "Isabella, brilho 50 no monitor 2" | Ajusta só esse monitor |
 | "Isabella, controle os dois monitores" | O brilho passa a valer para ambos |
+| "Isabella, ligue os gestos" | Liga a webcam e o controle com as mãos |
 | "Isabella, bloqueie o computador" | Bloqueia o Windows na hora |
 | "Isabella, pesquise notícias sobre inteligência artificial" | Pesquisa e cita as fontes |
 | "Isabella, abre aquele app de conversa dos gamers" | Entende o pedido e abre o Discord |
@@ -140,6 +142,7 @@ Os ajustes ficam em `config/`. Os mais usados:
 | `intelligence.json` | Modelo local de reserva |
 | `applications.json` | Programas que ela pode abrir e fechar |
 | `display.json` | Brilho mínimo e numeração dos monitores |
+| `gestures.json` | Sensibilidade dos gestos e uso da webcam |
 | `modes.json` | Regras de cada modo |
 
 Para ver os microfones disponíveis, use `python -m Isabella.Voice.audio --list-devices`.
@@ -162,6 +165,22 @@ python -m Isabella.Display
 
 Cada monitor muda de brilho por 2 segundos e volta ao normal. Se algum falhar, ligue a opção **DDC/CI** no menu dele.
 
+### Gestos
+
+| Gesto | Resultado |
+| --- | --- |
+| Mão direita aberta, dedos juntos, subindo ou descendo | Volume |
+| Mão esquerda aberta, dedos juntos, subindo ou descendo | Brilho |
+| 1, 2 ou 3 dedos | Brilho só no monitor 1, só no 2 ou nos dois |
+
+Segure o gesto por um instante até ela reconhecer. Para testar sem mudar nada no PC:
+
+```powershell
+python -m Isabella.Gestures
+```
+
+O teste e os ajustes estão explicados em [docs/GESTURES.md](docs/GESTURES.md).
+
 ## Arquitetura
 
 Todo pedido segue o mesmo caminho. A IA nunca executa nada diretamente: ela escolhe entre as ações cadastradas (*Skills*), e a segurança decide se elas podem rodar.
@@ -170,6 +189,7 @@ Todo pedido segue o mesmo caminho. A IA nunca executa nada diretamente: ela esco
 flowchart LR
     V[Voz] --> R
     H[Janela ou terminal] --> R
+    G[Gestos] --> S
     M[App Android] --> P[Autenticação] --> R
     R{Router} -->|conversa| L[Claude]
     L -->|precisa confirmar| W[Web com fontes]
@@ -196,6 +216,7 @@ Isabella/
 ├── Voice/           microfone, ativação, transcrição e fala
 ├── Vision/          captura e leitura da tela e da câmera
 ├── Skills/          ações permitidas no Windows
+├── Gestures/        leitura das mãos e gestos
 ├── Display/         monitores e brilho
 ├── Security/        regras de risco, confirmação e dispositivos
 ├── Memory/          memória em SQLite
@@ -241,7 +262,7 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 3:** integração com o Claude e pesquisa com fontes
 - [x] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
 - [x] **Fase 5:** conversa contínua e ícone na bandeja
-- [ ] **Fase 6:** controle por gestos com a webcam
+- [x] **Fase 6:** controle por gestos com a webcam
 - [ ] **Fase 7:** nova interface
 - [ ] **Fase 8:** acesso remoto seguro e pareamento pela tela
 - [ ] **Fase 9:** webcam ao vivo, bloqueio, desligamento e alarme no app
