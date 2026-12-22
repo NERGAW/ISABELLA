@@ -52,6 +52,12 @@ O intervalo padrão é 10 segundos. Uma janela perdida marca conexão e Node com
 `DEGRADED`; a segunda marca `OFFLINE` e fecha. O cliente oferece `heartbeat()` e
 `reconnect()` com backoff exponencial, quantidade e espera máxima limitadas.
 
+O app Android envia `HEARTBEAT` no intervalo informado em `WELCOME`.
+
+## Chat sem bloqueio
+
+Cada `CHAT_REQUEST` roda em paralelo à leitura da conexão. Comandos e heartbeats continuam sendo atendidos enquanto a IA responde, inclusive no mesmo aparelho. O Brain responde um chat por vez; um segundo pedido do mesmo aparelho recebe `CHAT_RESULT` com `status: busy`.
+
 ## Events e telemetria
 
 Somente eventos em `event_allowlist` são convertidos para Protocol `EVENT`. O

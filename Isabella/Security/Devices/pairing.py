@@ -96,8 +96,12 @@ class DevicePairingManager:
         if not request or request.used or request.expired or request.state is not PairingState.PENDING_APPROVAL:
             self._fail("approval_not_ready", getattr(request, "node_id", None))
             raise PermissionError("Pairing is not ready for approval")
-        allowed = set(self.config["default_permissions"])
-        selected = set(permissions if permissions is not None else request.requested_permissions) & allowed
+        defaults = set(self.config["default_permissions"])
+        if permissions is None:
+            selected = set(request.requested_permissions) & defaults
+        else:
+            # Elevated permissions only enter through an explicit choice made on the PC.
+            selected = set(permissions) & (defaults | set(self.config.get("elevated_permissions", ())))
         record = DeviceRecord(request.node_id, request.public_identity, utc_now().isoformat(), PairingState.TRUSTED, tuple(sorted(selected)))
         request.used = True
         request.display_code = ""

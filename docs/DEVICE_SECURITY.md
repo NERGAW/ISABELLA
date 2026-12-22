@@ -8,6 +8,10 @@ O modo de pareamento começa desligado. A Skill `nodes.start_pairing` (CAUTION) 
 
 Estados: `UNTRUSTED`, `PAIRING`, `PENDING_APPROVAL`, `TRUSTED` e `REVOKED`. Um dispositivo confiável não é administrador: `send_commands` e demais permissões são definidas localmente e continuam sujeitas ao Security Policy Engine. `nodes.list_trusted` é SAFE; `nodes.revoke` é CRITICAL e exige confirmação. Revogação invalida imediatamente a chave pública registrada.
 
+### Confirmar ações críticas pelo celular
+
+`confirm_critical` não é concedida por padrão, mesmo que o celular a solicite. Para liberar, aprove o pareamento no PC com `allow_critical: true` em `nodes.approve_pairing`. Celulares pareados antes desta mudança mantêm as permissões antigas; revogue e pareie de novo para aplicar a regra.
+
 ## Conexão e replay
 
 No handshake WebSocket, o Node assina com Ed25519 o próprio `node_id`, timestamp e message ID. O servidor verifica a assinatura, uma janela curta de timestamp e consumo único do message ID. Alterar identidade, permissões, trust ou configuração invalida a prova ou é ignorado. A chave privada e o código nunca entram em logs.

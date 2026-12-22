@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import logging
 import threading
 from typing import Any
 
@@ -20,6 +21,7 @@ from Isabella.Protocol import (
 from .models import ConnectionStatus, NodeConnection, now_iso
 
 
+LOGGER = logging.getLogger("TRANSPORT")
 PROTOCOL_TO_NODE = {
     "COMPUTER": NodeType.SECONDARY_PC, "SMARTPHONE": NodeType.MOBILE,
     "HOME": NodeType.HOME, "WEARABLE": NodeType.HELMET,
@@ -50,6 +52,8 @@ class WebSocketNodeServer:
         self._sockets: dict[str, Any] = {}
         self._lock = threading.RLock()
         self._loop = asyncio.new_event_loop()
+        # The Brain answers one chat at a time; everything else keeps flowing.
+        self._chat_lock = asyncio.Lock()
         self._thread: threading.Thread | None = None
         self._server = None
         self._started = threading.Event()
@@ -63,6 +67,7 @@ class WebSocketNodeServer:
             return True
         if self._loop.is_closed():
             self._loop = asyncio.new_event_loop()
+            self._chat_lock = asyncio.Lock()
         self._started.clear()
         self.authentication.initialize()
         self._thread = threading.Thread(target=self._run_loop, name="IsabellaWebSocket", daemon=True)
@@ -101,6 +106,7 @@ class WebSocketNodeServer:
             self.connections[connection.connection_id] = connection
             self._sockets[connection.connection_id] = websocket
         self._emit(EventType.TRANSPORT_CONNECTION_OPENED, connection.to_dict())
+        chat: asyncio.Task | None = None
         try:
             raw = await asyncio.wait_for(websocket.recv(), self.connection_timeout)
             hello = self._decode(raw, connection)
@@ -152,7 +158,7 @@ class WebSocketNodeServer:
             if self.sessions:
                 self.sessions.resolve(connection.node_id)
             if self.notifications:
-                self.notifications.flush(connection.node_id)
+                await asyncio.to_thread(self.notifications.flush, connection.node_id)
             missed = 0
             while True:
                 try:
@@ -180,7 +186,7 @@ class WebSocketNodeServer:
                     try:
                         if self.device_security and not self.device_security.authorize(connection.node_id, "send_commands"):
                             raise ProtocolValidationError("PERMISSION_DENIED", "Node lacks send_commands permission")
-                        result = dispatch_command(message, authenticated=connection.authenticated, registry=self.registry, source_node=connection.node_id)
+                        result = await asyncio.to_thread(dispatch_command, message, authenticated=connection.authenticated, registry=self.registry, source_node=connection.node_id)
                         payload = {"request_id": message.id, "success": result.success, "status": result.status, "message": result.message, "data": result.data, "error": result.error_code}
                     except ProtocolValidationError as exc:
                         payload = {"request_id": message.id, "success": False, "status": "denied", "message": str(exc), "data": {}, "error": exc.code}
@@ -192,14 +198,11 @@ class WebSocketNodeServer:
                     if not self.brain or not self.sessions:
                         raise ProtocolValidationError("CHAT_UNAVAILABLE", "Shared Brain session is unavailable")
                     session = self.sessions.resolve(connection.node_id, message.payload.get("session_id"))
-                    response = self.brain.process(message.payload["text"], request_id=message.id, input_source=f"mobile:{message.payload['input_source']}")
-                    confirmation = None
-                    if response.skill_results and response.skill_results[-1].status == "confirmation_required":
-                        confirmation = dict(response.skill_results[-1].data)
-                        self._create_confirmation_notification(connection.node_id, response.message, confirmation)
-                    payload = {"request_id": message.id, "session_id": session.session_id, "message": response.message,
-                               "status": "confirmation_required" if confirmation else "completed", "confirmation": confirmation}
-                    await self._send(websocket, connection, ProtocolMessage(MessageType.CHAT_RESULT, primary.node_id, connection.node_id, payload, correlation_id=message.correlation_id))
+                    if chat and not chat.done():
+                        await self._send_chat_result(websocket, connection, primary, message, session, "Ainda estou respondendo ao pedido anterior.", "busy")
+                        continue
+                    # Runs beside this loop, so commands and heartbeats are served meanwhile.
+                    chat = asyncio.create_task(self._answer_chat(websocket, connection, primary, message, session))
                 elif message.type is MessageType.NOTIFICATION_ACK:
                     if self.notifications:
                         self.notifications.acknowledge(message.payload["notification_id"], connection.node_id)
@@ -209,7 +212,7 @@ class WebSocketNodeServer:
                     action = message.payload["action"]
                     if action == "Confirmar" and not self.device_security.authorize(connection.node_id, "confirm_critical"):
                         raise ProtocolValidationError("PERMISSION_DENIED", "Node cannot confirm critical actions")
-                    self.notifications.act(message.payload["notification_id"], connection.node_id, action)
+                    await asyncio.to_thread(self.notifications.act, message.payload["notification_id"], connection.node_id, action)
                 elif message.type is MessageType.SESSION_HANDOFF:
                     if not self.sessions or message.payload["target_node"] not in {item.node_id for item in self.node_manager.list()}:
                         raise ProtocolValidationError("INVALID_HANDOFF", "Target Node is unknown")
@@ -238,12 +241,44 @@ class WebSocketNodeServer:
         except ConnectionClosed:
             pass
         finally:
+            if chat and not chat.done():
+                chat.cancel()
             connection.status = ConnectionStatus.CLOSED
             if connection.node_id and self.node_manager.get(connection.node_id):
                 self.node_manager.update_status(connection.node_id, NodeStatus.DISCONNECTED)
             with self._lock:
                 self._sockets.pop(connection.connection_id, None)
             self._emit(EventType.TRANSPORT_CONNECTION_CLOSED, connection.to_dict())
+
+    async def _answer_chat(self, websocket, connection, primary, message, session) -> None:
+        try:
+            async with self._chat_lock:
+                response = await asyncio.to_thread(
+                    self.brain.process, message.payload["text"], request_id=message.id,
+                    input_source=f"mobile:{message.payload['input_source']}",
+                )
+            confirmation = None
+            if response.skill_results and response.skill_results[-1].status == "confirmation_required":
+                confirmation = dict(response.skill_results[-1].data)
+                await asyncio.to_thread(self._create_confirmation_notification, connection.node_id, response.message, confirmation)
+            await self._send_chat_result(
+                websocket, connection, primary, message, session, response.message,
+                "confirmation_required" if confirmation else "completed", confirmation,
+            )
+        except ConnectionClosed:
+            pass
+        except Exception:
+            self.errors += 1
+            LOGGER.exception("chat request failed")
+            try:
+                await self._send_chat_result(websocket, connection, primary, message, session, "Não consegui concluir esse pedido.", "failed")
+            except Exception:
+                pass
+
+    async def _send_chat_result(self, websocket, connection, primary, message, session, text: str, status: str, confirmation=None) -> None:
+        payload = {"request_id": message.id, "session_id": session.session_id, "message": text,
+                   "status": status, "confirmation": confirmation}
+        await self._send(websocket, connection, ProtocolMessage(MessageType.CHAT_RESULT, primary.node_id, connection.node_id, payload, correlation_id=message.correlation_id))
 
     def _register_or_reconnect(self, identity: NodeIdentity) -> None:
         existing = self.node_manager.get(identity.node_id)
@@ -288,10 +323,16 @@ class WebSocketNodeServer:
     def send_notification(self, node_id, notification) -> bool:
         if not self._thread or not self._thread.is_alive() or not self.device_security or not self.device_security.authorize(node_id, "receive_notifications"):
             return False
+        if threading.current_thread() is self._thread:
+            # Waiting here would freeze the very loop that has to deliver the message.
+            LOGGER.error("send_notification called from the transport loop")
+            return False
         future = asyncio.run_coroutine_threadsafe(self._send_notification(node_id, notification), self._loop)
         try:
             return bool(future.result(timeout=2))
         except Exception:
+            # Otherwise it could still be delivered later and queued again as undelivered.
+            future.cancel()
             return False
 
     async def _send_notification(self, node_id, notification) -> bool:
