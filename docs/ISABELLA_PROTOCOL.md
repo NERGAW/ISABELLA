@@ -6,8 +6,8 @@ ISABELLA Protocol é um protocolo de aplicação transport-agnostic para futuras
 instâncias e equipamentos. Ele define identidade, envelopes, capabilities,
 commands, eventos, telemetria e versionamento sobre transportes existentes.
 
-Ele não substitui TCP/IP, HTTP, WebSocket ou MQTT. Nesta fase não existe Node,
-socket, broker, Android ou hardware real. A API REST continua funcionando como
+Ele não substitui TCP/IP, HTTP ou WebSocket. O transporte em uso é o WebSocket, com o
+app Android como cliente. A API REST continua funcionando como
 antes e apenas anuncia suporte ao modelo `1.0` com `transport_enabled=false`.
 
 ## Versão

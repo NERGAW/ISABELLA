@@ -4,6 +4,8 @@ A ISABELLA autentica Nodes por identidade Ed25519. `node_id`, nome e IP são ape
 
 ## Pareamento
 
+> **Limitação atual:** as Skills de pareamento existem e são testadas, mas ainda não há botão, tela ou comando de voz no PC para acioná-las. Isso está previsto para a fase 8.
+
 O modo de pareamento começa desligado. A Skill `nodes.start_pairing` (CAUTION) abre uma janela de 120 segundos. Um Node desconhecido pode então enviar apenas sua chave pública e permissões solicitadas. O Primary mostra um código de seis dígitos, temporário e single-use; após a comparação humana, a aprovação grava o dispositivo como `TRUSTED`. Código errado, expirado ou reutilizado falha.
 
 Estados: `UNTRUSTED`, `PAIRING`, `PENDING_APPROVAL`, `TRUSTED` e `REVOKED`. Um dispositivo confiável não é administrador: `send_commands` e demais permissões são definidas localmente e continuam sujeitas ao Security Policy Engine. `nodes.list_trusted` é SAFE; `nodes.revoke` é CRITICAL e exige confirmação. Revogação invalida imediatamente a chave pública registrada.

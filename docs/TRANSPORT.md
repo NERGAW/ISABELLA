@@ -97,6 +97,6 @@ acesso automático ao computador.
 
 ## Fora do escopo
 
-Não há pareamento seguro, certificados de dispositivo, Android, hardware,
-internet, abertura de firewall ou reconhecimento facial.
+Não há acesso pela internet, TLS configurado, abertura de firewall nem descoberta de
+dispositivos. O pareamento está em `docs/DEVICE_SECURITY.md`.
 

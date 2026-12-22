@@ -12,6 +12,7 @@ Atualizado em 22/12/2026, na fase 2 da reconstrução (estabilização).
 - O servidor atende comandos durante um chat e entrega a confirmação uma única vez.
 - Confirmar ações críticas pelo celular exige liberação explícita no PC.
 - O Control Center volta a exibir dados reais.
+- Mensagens longas não aparecem mais cortadas na HUD.
 - Versões das dependências fixadas; testes automáticos em Windows.
 
 Benchmarks e medições abaixo são de agosto de 2026 e não foram refeitos.
@@ -32,7 +33,7 @@ Voice Input / HUD / CLI
   ↓
 Router → Brain → Planner (quando composto) / Skill Registry
   ↓
-Security Policy Engine 
+Security Policy Engine
   ↓
 Executor allowlisted local / Research Manager
   ↓
@@ -50,7 +51,7 @@ LLM podem falhar isoladamente; Core, Skills locais, HUD/CLI e shutdown continuam
 - Ollama `qwen3:1.7b`, Router e Planner determinístico.
 - Skills allowlisted e Security central com confirmação única/expirante.
 - Memory SQLite seletiva e Context volátil conservador.
-- Faster Whisper `base`, CPU/int8 e wake word Isabella/Isabela.
+- Faster Whisper `base`, CPU/int8 e wake word Isabella e variações.
 - TTS Francisca Neural com fallback SAPI, cache e fila limitada.
 - HUD PySide6 e CLI compartilhando o mesmo Runtime.
 - Vision sob demanda para tela, janela e câmera sem captura contínua.
@@ -102,16 +103,9 @@ TTS remove WAV temporário e SQLite/HTTP/Event Bus têm fechamento explícito.
 
 ## Fora do escopo
 
-Não existem reconhecimento facial, biometria, Nodes
-ou contas externas conectadas neste checkpoint. Research não realiza login nem
-navegação autônoma complexa.
-Não há Nodes, cron complexo nem APIs externas. A interpretação temporal aceita
-somente formas determinísticas documentadas e pede clarificação em ambiguidades.
-A API não abre firewall, não escuta na internet por padrão e não possui endpoint
-de confirmação remota para ações críticas.
-O Protocol ainda não possui transporte, Nodes reais, Android, MQTT ou hardware;
-eventos internos só podem ser mapeados por allowlist explícita futura.
-Somente o Primary PC é Node real; o simulador permanece local e `UNTRUSTED`, sem
-Android, ESP32, capacete, descoberta de rede ou comunicação externa.
-O WebSocket não faz pareamento e não confia em Node ID; nenhuma porta externa ou
-regra de firewall é criada.
+- Não há Claude, gestos, brilho, seleção de monitores, webcam ao vivo, bloqueio remoto ou alarme.
+- O pareamento do celular funciona no servidor, mas o PC ainda não tem tela nem comando para abri-lo e aprová-lo.
+- Não há acesso pela internet: API e WebSocket escutam só em `127.0.0.1`, sem TLS.
+- Não há reconhecimento facial nem biometria.
+- A pesquisa não faz login nem navegação complexa.
+- O Scheduler aceita só as formas de tempo documentadas e pede esclarecimento quando há ambiguidade.

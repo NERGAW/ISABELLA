@@ -18,7 +18,7 @@ Cada `SkillDefinition` declara identificador, nome, descrição, categoria, par�
 - `CAUTION`: fechamento normal de aplicativos e alteração de volume.
 - `CRITICAL`: suspensão, desligamento, reinício e timer de desligamento.
 
-Uma ação `CRITICAL` retorna `confirmation_required` sem executar. Apenas a resposta literal `sim`, digitada pelo usuário na CLI, autoriza a segunda chamada ao Registry.
+Uma ação `CRITICAL` retorna `confirmation_required` sem executar. A execução só ocorre após confirmação explícita: na janela da HUD, por voz, digitando `sim` na CLI ou em um celular com a permissão `confirm_critical`.
 
 ## Aplicativos
 

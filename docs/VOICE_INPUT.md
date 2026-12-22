@@ -5,7 +5,7 @@ Microfone → segmentação de fala → Faster Whisper → normalização → wa
           → comando sem wake word → Brain → Registry/Planner
 ```
 
-Esta fase implementa somente entrada. Não há TTS.
+Este documento cobre a entrada de voz. A saída está em `docs/VOICE_OUTPUT.md`.
 
 ## Configuração
 
