@@ -17,7 +17,9 @@ def detect(name):
     import cv2
     tracker = HandTracker(FOLDER / "hand_landmarker.task", load_gesture_config())
     try:
-        image = cv2.resize(cv2.imread(str(FOLDER / name)), (640, 480))
+        image = cv2.imread(str(FOLDER / name))
+        scale = 640 / max(image.shape[:2])
+        image = cv2.resize(image, None, fx=scale, fy=scale)  # Same size as the webcam, without distortion.
         for step in range(8):
             started = perf_counter()
             hands = tracker.detect(image, step / 15)

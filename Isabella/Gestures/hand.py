@@ -48,10 +48,11 @@ def _angle(a: Point, b: Point, c: Point) -> float:
 
 @dataclass(frozen=True)
 class Limits:
-    """Measured on real photographs: straight fingers read 145 to 164 degrees, folded ones 78 to 102."""
+    """Measured on real photographs: straight fingers read 145 to 164 degrees, folded ones 74 to 102;
+    open hands have a gap of 0.55 or more, and fingers side by side about 0.33."""
     straight_degrees: float = 138.0
     folded_degrees: float = 118.0
-    together_gap: float = 0.5
+    together_gap: float = 0.45
 
 
 # How much more tolerant the flat hand is once it is already controlling something.

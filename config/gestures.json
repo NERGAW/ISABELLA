@@ -5,7 +5,7 @@
   "camera_height": 480,
   "straight_degrees": 138,
   "folded_degrees": 118,
-  "together_gap": 0.5,
+  "together_gap": 0.45,
   "min_confidence": 0.6,
   "swap_hands": false,
   "adjust_hold_seconds": 0.5,
