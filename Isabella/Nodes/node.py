@@ -36,10 +36,12 @@ def detect_primary_capabilities(*, app=None, brain=None, controller=None) -> tup
         capabilities.add("voice_output")
     vision = getattr(brain, "vision", None)
     if vision:
-        health = vision.health_check(check_camera=True)
+        # Opening the camera here would light it at every startup and take over ten seconds
+        # on some computers. A missing camera is reported when someone asks for it.
+        health = vision.health_check(check_camera=False)
         if health.get("screen"):
             capabilities.add("screen_capture")
-        if health.get("camera"):
+        if getattr(vision, "config", {}).get("camera_enabled"):
             capabilities.add("camera_capture")
     llm = getattr(brain, "llm", None)
     if llm and getattr(llm, "health_check", lambda: False)():
