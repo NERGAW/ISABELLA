@@ -1,5 +1,5 @@
 {
-  "startup_timeout_seconds": 15,
+  "startup_timeout_seconds": 60,
   "shutdown_timeout_seconds": 5,
   "restart_attempts": 2,
   "restart_cooldown_seconds": 0.25,

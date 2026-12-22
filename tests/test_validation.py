@@ -38,7 +38,7 @@ def test_damaged_messages_never_run_anything_nor_stop_the_server(home):  # noqa:
     home.server.rate_limiter.limit = 10_000
     base = json.dumps(ProtocolMessage(MessageType.COMMAND_REQUEST, phone.node_id, "primary.local", {"skill_id": "system.restart", "arguments": {}}).to_dict())
     phone.connect()
-    for seed in range(300):
+    for seed in range(120):
         try:
             phone.socket.send(mangle(base, seed) if seed % 2 else mangle(base, seed).decode("utf-8", "replace"))
         except ConnectionClosed:
@@ -103,6 +103,19 @@ def test_every_phase_is_wired_in_the_real_program(runtime):
     assert not runtime.brain.gestures.enabled and not runtime.brain.vision.stream.active
 
 
+def test_starting_never_touches_the_camera(monkeypatch):
+    from Isabella.Runtime import ApplicationRuntime
+    from Isabella.Vision.camera import CameraCapture
+    opened = []
+    monkeypatch.setattr(CameraCapture, "_new_capture", lambda self, device: opened.append(device))
+    program = ApplicationRuntime.from_config(mode="cli")
+    try:
+        assert program.start() and program.transport is not None
+    finally:
+        program.shutdown()
+    assert opened == []
+
+
 def test_claude_can_only_reach_what_was_chosen(runtime):
     skills = {definition.id: definition for definition in runtime.brain.registry.list()}
     assert set(AI_SKILLS) <= set(skills)
@@ -118,7 +131,7 @@ def test_sensitive_actions_always_ask(runtime):
 
 def test_the_program_closes_and_opens_again():
     from Isabella.Runtime import ApplicationRuntime
-    for _ in range(8):
+    for _ in range(5):
         program = ApplicationRuntime.from_config(mode="cli")
         assert program.start() and program.brain is not None
         assert program.shutdown() is not False

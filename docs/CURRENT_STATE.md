@@ -6,6 +6,8 @@ Atualizado em 22/12/2026, na fase 10 da reconstrução (validação).
 
 - `python -m Isabella.Check` verifica o computador inteiro sem mudar nada.
 - Testes com mensagens danificadas, confirmações forjadas e credenciais copiadas contra o servidor real, e do programa completo ligando e desligando.
+- Corrigido: a webcam acendia por alguns segundos sempre que a ISABELLA abria, e isso atrasava o início em mais de 10 segundos.
+- Quando uma parte do programa não inicia, o motivo aparece na tela inicial do terminal e no log.
 - `docs/HOME_TESTS.md` lista o que só pode ser conferido no PC de casa.
 - Aviso aberto no GitHub: o Pillow 13.0.0 tem uma falha em `ImageMath`, ainda sem correção publicada. A ISABELLA não usa essa função.
 
