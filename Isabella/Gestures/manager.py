@@ -12,14 +12,14 @@ from typing import Any, Callable
 
 from Isabella.Core.config import ConfigurationError, PROJECT_ROOT
 from Isabella.Events import EventType
+from .actions import Actuator, apply_output
 from .hand import Hand
-from .machine import GestureMachine, HandView, Output
+from .machine import GestureMachine, HandView
 from .tracker import HandTracker, TrackerError, install_model
 
 
 LOGGER = logging.getLogger("GESTURES")
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "gestures.json"
-SKILLS = {"volume": ("system.set_volume", "value"), "brightness": ("display.set_brightness", "value"), "monitor": ("display.select_monitor", "monitor")}
 READERS = {"volume": "system.get_volume", "brightness": "display.status"}
 
 
@@ -44,46 +44,6 @@ def load_gesture_config(path: Path | None = None) -> dict[str, Any]:
     if any(float(config[name]) <= 0 for name in positive) or not 5 <= int(config["camera_fps"]) <= 60:
         raise ConfigurationError("Gestures configuration is invalid")
     return config
-
-
-class _Actuator:
-    """Apply only the newest value of each control, away from the camera thread.
-
-    A monitor takes about 50 ms per command, so a queue would keep moving long after
-    the hand had stopped.
-    """
-
-    def __init__(self, execute: Callable[[Output], object]) -> None:
-        self._execute = execute
-        self._pending: dict[str, Output] = {}
-        self._condition = threading.Condition()
-        self._stopped = False
-        self._thread = threading.Thread(target=self._run, name="IsabellaGestureActions", daemon=True)
-        self._thread.start()
-
-    def submit(self, output: Output) -> None:
-        with self._condition:
-            self._pending[output.control] = output
-            self._condition.notify()
-
-    def _run(self) -> None:
-        while True:
-            with self._condition:
-                while not self._pending and not self._stopped:
-                    self._condition.wait()
-                if not self._pending:
-                    return
-                output = self._pending.pop(next(iter(self._pending)))
-            try:
-                self._execute(output)
-            except Exception:
-                LOGGER.exception("gesture action failed")
-
-    def stop(self) -> None:
-        with self._condition:
-            self._stopped = True
-            self._condition.notify()
-        self._thread.join(3)
 
 
 class GestureManager:
@@ -161,7 +121,7 @@ class GestureManager:
             self._frame_ready.notify()
 
     def _run(self, tracker) -> None:
-        actuator = _Actuator(self._execute)
+        actuator = Actuator(lambda output: apply_output(self.registry, output, "gesture"))
         machine = GestureMachine(self.config, self._read_value)
         try:
             while self._running.is_set():
@@ -206,11 +166,6 @@ class GestureManager:
         levels, selection = result.data["levels"], str(result.data["selection"])
         chosen = [levels[selection]] if selection in levels else list(levels.values())
         return sum(chosen) / len(chosen) if chosen else None
-
-    def _execute(self, output: Output) -> None:
-        # Gestures use the same Skills and Security as voice and text.
-        skill, argument = SKILLS[output.control]
-        self.registry.execute(skill, {argument: output.value}, source_request_id="gesture")
 
     def _emit(self) -> None:
         if self.event_bus:

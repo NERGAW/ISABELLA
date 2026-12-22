@@ -1,6 +1,12 @@
 # Estado atual da I.S.A.B.E.L.L.A.
 
-Atualizado em 22/12/2026, na fase 6 da reconstrução (gestos).
+Atualizado em 22/12/2026, na fase 7 da reconstrução (nova janela).
+
+## Mudanças da fase 7
+
+- Janela nova com estado, volume, brilho, monitores, câmera, mãos, últimas ações e conexão com o Claude. Detalhes em `docs/INTERFACE.md`.
+- Volume, brilho e monitor também podem ser controlados pela janela.
+- O consumo de processador no PC de casa ainda não foi medido.
 
 ## Mudanças da fase 6
 

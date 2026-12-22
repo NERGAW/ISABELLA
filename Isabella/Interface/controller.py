@@ -4,6 +4,8 @@ import logging
 from PySide6.QtCore import QObject, QThreadPool, Signal, Slot
 
 from Isabella.Events import EventType
+from Isabella.Gestures.actions import Actuator, apply_output
+from Isabella.Gestures.machine import Output
 from .models import MessageRole, MessageType, SUBSYSTEMS, UIMessage, UIState
 from .workers import BrainWorker, FunctionWorker
 
@@ -27,6 +29,7 @@ class InterfaceController(QObject):
     microphone_changed = Signal(bool)
     camera_changed = Signal(object)
     gestures_changed = Signal(object)
+    skill_finished = Signal(object)
     _refresh_camera = Signal()
     _refresh_gestures = Signal()
     voice_awaiting_received = Signal(bool)
@@ -47,6 +50,7 @@ class InterfaceController(QObject):
         self._request_sequence = 0
         self._active_correlation_id: str | None = None
         self._pending_confirmation = None
+        self._actuator = None
         self.event_bus = getattr(app, "event_bus", None)
         self.managed_by_runtime = False
         diagnostics = getattr(brain, "diagnostics", None)
@@ -62,6 +66,8 @@ class InterfaceController(QObject):
             self.event_bus.subscribe("vision.*", self._on_vision_event)
             self.event_bus.subscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.subscribe("research.*", self._on_research_event)
+            self.event_bus.subscribe(EventType.SKILL_COMPLETED.value, self._on_skill_finished)
+            self.event_bus.subscribe(EventType.SKILL_FAILED.value, self._on_skill_finished)
             self.event_bus.subscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
             self.event_bus.subscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
 
@@ -84,6 +90,15 @@ class InterfaceController(QObject):
             self.set_state(UIState.LISTENING)
         elif self.state is UIState.LISTENING:
             self.set_state(UIState.IDLE)
+
+    def _on_skill_finished(self, event) -> None:
+        self.skill_finished.emit({**event.payload, "timestamp": event.timestamp})
+
+    def set_level(self, control: str, value: int) -> None:
+        """Volume, brightness or monitor chosen on the screen. Dragging sends only the newest value."""
+        if self._actuator is None:
+            self._actuator = Actuator(lambda output: apply_output(self.brain.registry, output, "hud"))
+        self._actuator.submit(Output(control, value))
 
     def _on_camera_usage(self, event) -> None:
         self._refresh_camera.emit()
@@ -343,8 +358,12 @@ class InterfaceController(QObject):
             self.event_bus.unsubscribe("vision.*", self._on_vision_event)
             self.event_bus.unsubscribe(EventType.VOICE_AWAITING.value, self._on_voice_awaiting)
             self.event_bus.unsubscribe("research.*", self._on_research_event)
+            self.event_bus.unsubscribe(EventType.SKILL_COMPLETED.value, self._on_skill_finished)
+            self.event_bus.unsubscribe(EventType.SKILL_FAILED.value, self._on_skill_finished)
             self.event_bus.unsubscribe(EventType.CAMERA_USAGE.value, self._on_camera_usage)
             self.event_bus.unsubscribe(EventType.GESTURES_CHANGED.value, self._on_gestures_changed)
+        if self._actuator:
+            self._actuator.stop()
         self.thread_pool.clear()
         self.thread_pool.waitForDone(5000)
         if not self.managed_by_runtime:

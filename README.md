@@ -23,9 +23,9 @@ A **ISABELLA** é uma assistente pessoal que conversa por voz ou texto, controla
 Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funcionando sem internet com um modelo local. O reconhecimento de fala, a leitura da tela e a memória ficam no seu computador.
 
 <p align="center">
-  <img src="docs/assets/hud.png" alt="Janela da ISABELLA com a conversa à esquerda e o estado de cada sistema à direita" width="820">
+  <img src="docs/assets/hud.png" alt="Janela da ISABELLA: estado, volume e brilho à esquerda, conversa no centro, câmera com as mãos reconhecidas e últimas ações à direita" width="860">
   <br>
-  <sub>Captura feita em um ambiente de testes sem Ollama e sem placa de som, por isso dois sistemas aparecem em vermelho.</sub>
+  <sub>Captura feita em um ambiente de testes, com câmera, monitores e saída de som simulados. O modelo local e a voz aparecem desligados porque não existem ali.</sub>
 </p>
 
 ## O que já funciona
@@ -33,6 +33,7 @@ Ela usa o **Claude** para conversar, raciocinar e pesquisar, e continua funciona
 | Área | O que faz |
 | --- | --- |
 | **Voz** | Atende por "Isabella", continua a conversa sem repetir o nome e responde com voz feminina |
+| **Janela** | Mostra o que ela está fazendo, volume, brilho, monitores, câmera, mãos e últimas ações |
 | **Segundo plano** | Fica no ícone perto do relógio, mesmo com a janela fechada, e pode iniciar com o Windows |
 | **Conversa** | Conversa com o Claude, lembrando o que foi dito, com um modelo local de reserva |
 | **Programas** | Abre e fecha os aplicativos cadastrados em `config/applications.json` |
@@ -263,7 +264,7 @@ Encontrou uma falha? Veja como avisar em [SECURITY.md](SECURITY.md).
 - [x] **Fase 4:** volume relativo, brilho, dois monitores e bloqueio
 - [x] **Fase 5:** conversa contínua e ícone na bandeja
 - [x] **Fase 6:** controle por gestos com a webcam
-- [ ] **Fase 7:** nova interface
+- [x] **Fase 7:** nova interface
 - [ ] **Fase 8:** acesso remoto seguro e pareamento pela tela
 - [ ] **Fase 9:** webcam ao vivo, bloqueio, desligamento e alarme no app
 - [ ] **Fase 10:** validação final

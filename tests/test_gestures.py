@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from Isabella.Gestures import GestureError, GestureMachine, GestureManager, Hand, HandPhase, Shape, load_gesture_config, read_shape
-from Isabella.Gestures.manager import _Actuator
+from Isabella.Gestures.actions import Actuator
 from Isabella.Gestures.tracker import TrackerError, install_model
 from Isabella.Intelligence.router import Router
 from Isabella.Skills import SkillRegistry, create_gesture_skills
@@ -283,7 +283,7 @@ def test_missing_mediapipe_is_a_clear_answer():
 def test_slow_monitor_receives_only_the_newest_value():
     done, release = [], threading.Event()
     def execute(output): release.wait(2); done.append(output)
-    actuator = _Actuator(execute)
+    actuator = Actuator(execute)
     for value in range(20): actuator.submit(SimpleNamespace(control="brightness", value=value))
     release.set(); actuator.stop()
     assert len(done) <= 2 and done[-1].value == 19

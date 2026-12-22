@@ -2,42 +2,26 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import html
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
-    QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from .controller import InterfaceController
 from .models import MessageRole, SUBSYSTEMS, UIMessage
+from .telemetry import Telemetry
+from .theme import MODE_NAMES, STATE, STYLE, status_kind
+from .widgets import CameraView, LevelControl, MonitorPicker, Orb, Panel, SystemGrid, describe_hand, repolish
 
 
-STYLE = """
-QMainWindow, QWidget { background:#0d1117; color:#e6edf3; font:10pt "Segoe UI"; }
-QFrame#panel { background:#161b22; border:1px solid #30363d; border-radius:12px; }
-QLabel { background:transparent; }
-QLabel#title { font-size:19pt; font-weight:650; color:#f0f6fc; }
-QLabel#muted { color:#8b949e; }
-QLabel[kind="ok"] { color:#3fb950; } QLabel[kind="busy"] { color:#d29922; }
-QLabel[kind="error"] { color:#f85149; }
-QLabel#user { background:#1f6feb; color:white; border-radius:10px; padding:10px; }
-QLabel#assistant { background:#21262d; border:1px solid #30363d; border-radius:10px; padding:10px; }
-QLabel#system { color:#8b949e; padding:6px; }
-QLabel#error { background:#3d1518; color:#ff7b72; border-radius:10px; padding:10px; }
-QListWidget { background:transparent; border:none; outline:none; }
-QListWidget::item { border:none; padding:3px; }
-QPlainTextEdit { background:#0d1117; border:1px solid #30363d; border-radius:9px; padding:8px; }
-QPlainTextEdit:focus { border-color:#58a6ff; }
-QPushButton { background:#21262d; border:1px solid #30363d; border-radius:8px; padding:8px 13px; font-weight:600; }
-QPushButton:hover { background:#30363d; } QPushButton:checked { background:#1f6feb; border-color:#58a6ff; }
-QPushButton#send { background:#238636; border-color:#2ea043; }
-QPushButton:disabled, QPlainTextEdit:disabled { color:#6e7681; background:#161b22; }
-QSplitter::handle { background:transparent; width:8px; }
-"""
+# Below this width the right column moves under the left one.
+WIDE = 1080
+ACTIVITY_LIMIT = 50
 
 
 class CommandInput(QPlainTextEdit):
@@ -54,108 +38,292 @@ class CommandInput(QPlainTextEdit):
 
 
 class IsabellaHUD(QMainWindow):
-    def __init__(self, controller: InterfaceController) -> None:
+    def __init__(self, controller: InterfaceController, telemetry: Telemetry | None = None) -> None:
         super().__init__()
         self.controller = controller
-        self._statuses: dict[str, QLabel] = {}
+        brain = controller.brain
+        self.gestures = getattr(brain, "gestures", None)
+        self.stream = getattr(getattr(brain, "vision", None), "stream", None)
+        self.display = getattr(brain, "display", None)
+        self.telemetry = telemetry or Telemetry(self.display, parent=self)
         # Set while the notification-area icon exists: closing then only hides the window.
         self.background = None
         self._confirmation_dialog = None
+        self._hands: tuple[list, list] = ([], [])
+        self._last_activity: tuple | None = None
+        self._wide: bool | None = None
+        self._camera_timer = QTimer(self)
+        self._camera_timer.setInterval(66)
+        self._camera_timer.timeout.connect(self._show_camera_frame)
         self._build()
         self._connect()
 
     def _build(self) -> None:
         self.setWindowTitle("I.S.A.B.E.L.L.A.")
         self.setMinimumSize(820, 560)
-        self.resize(1120, 720)
+        self.resize(1280, 800)
         self.setStyleSheet(STYLE)
         tools_menu = self.menuBar().addMenu("Ferramentas")
         control_center_action = QAction("Control Center", self)
         control_center_action.triggered.connect(self.controller.control_center_requested.emit)
         tools_menu.addAction(control_center_action)
-        root, layout = QWidget(), QVBoxLayout()
-        root.setLayout(layout)
-        layout.setContentsMargins(16, 16, 16, 16)
+        root = QWidget()
+        columns = QHBoxLayout(root)
+        columns.setContentsMargins(14, 6, 14, 14)
+        columns.setSpacing(12)
+        self._left_area, self._left = self._column(280)
+        self._right_area, self._right = self._column(300)
+        columns.addWidget(self._left_area)
+        columns.addLayout(self._build_conversation(), 1)
+        columns.addWidget(self._right_area)
+        for panel in (self._build_status(), self._build_levels(), self._build_systems()):
+            self._left.addWidget(panel)
+        self._left.addStretch()
+        self._side_panels = (self._build_camera(), self._build_activity())
+        self._arrange(True)
+        self.setCentralWidget(root)
+
+    @staticmethod
+    def _column(width: int) -> tuple[QScrollArea, QVBoxLayout]:
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setFixedWidth(width)
+        content = QWidget(objectName="column")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+        area.setWidget(content)
+        area.viewport().setAutoFillBackground(False)
+        return area, layout
 
-        top = QFrame(objectName="panel")
-        top_row = QHBoxLayout(top)
-        identity = QVBoxLayout()
-        identity.addWidget(QLabel("I.S.A.B.E.L.L.A.", objectName="title"))
-        identity.addWidget(QLabel("Assistente local • pronta para colaborar", objectName="muted"))
-        top_row.addLayout(identity, 1)
-        self.state_label = QLabel("IDLE")
-        self._repolish(self.state_label, "ok")
-        top_row.addWidget(self.state_label)
-        self.mode_label = QLabel("NORMAL", objectName="muted")
-        top_row.addWidget(self.mode_label)
-        layout.addWidget(top)
+    def _arrange(self, wide: bool) -> None:
+        if wide == self._wide:
+            return
+        self._wide = wide
+        for index, panel in enumerate(self._side_panels):
+            if wide:
+                self._right.addWidget(panel, 1 if panel is self._activity_panel else 0)
+            else:
+                self._left.insertWidget(2 + index, panel)
+        self._right_area.setVisible(wide)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._arrange(event.size().width() >= WIDE)
+
+    def _build_status(self) -> Panel:
+        panel = Panel()
+        self.orb = Orb()
+        panel.body.addWidget(self.orb)
+        self.state_label = QLabel(objectName="state", alignment=Qt.AlignmentFlag.AlignCenter)
+        panel.body.addWidget(self.state_label)
+        self.mode_label = QLabel("Modo Normal", objectName="muted", alignment=Qt.AlignmentFlag.AlignCenter)
+        panel.body.addWidget(self.mode_label)
+        self.claude_label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        panel.body.addWidget(self.claude_label)
+        self.set_state("IDLE")
+        self._show_claude("LOADING")
+        return panel
+
+    def _build_levels(self) -> Panel:
+        panel = Panel("Som e brilho")
+        self.volume = LevelControl("Volume")
+        self.brightness = LevelControl("Brilho", getattr(self.display, "minimum", 0))
+        self.monitors = MonitorPicker()
+        panel.body.addWidget(self.volume)
+        panel.body.addWidget(self.brightness)
+        panel.body.addWidget(self.monitors)
+        self._show_levels(self.telemetry.levels)
+        return panel
+
+    def _build_camera(self) -> Panel:
+        panel = Panel("Câmera e gestos")
+        self.camera_label = QLabel()
+        panel.header.addWidget(self.camera_label)
+        self.camera = CameraView()
+        panel.body.addWidget(self.camera)
+        self.hands_label = QLabel(objectName="muted")
+        self.hands_label.setWordWrap(True)
+        panel.body.addWidget(self.hands_label)
+        row = QHBoxLayout()
+        self.gesture_button = QPushButton("Gestos")
+        self.gesture_button.setCheckable(True)
+        self.gesture_button.setEnabled(self.gestures is not None)
+        self.preview_button = QPushButton("Ver câmera")
+        self.preview_button.setCheckable(True)
+        self.preview_button.setEnabled(self.stream is not None)
+        row.addWidget(self.gesture_button)
+        row.addWidget(self.preview_button)
+        panel.body.addLayout(row)
+        self._show_camera_usage({"consumers": [], "error": None})
+        self._show_hands()
+        return panel
+
+    def _build_activity(self) -> Panel:
+        self._activity_panel = Panel("Últimas ações")
+        self.activity = QListWidget()
+        self.activity.setWordWrap(True)
+        self.activity.setMinimumHeight(110)
+        self.activity.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._activity_panel.body.addWidget(self.activity)
+        return self._activity_panel
+
+    def _build_systems(self) -> Panel:
+        panel = Panel("Sistemas")
+        self.systems = SystemGrid(SUBSYSTEMS)
+        panel.body.addWidget(self.systems)
+        self.context_label = QLabel(objectName="muted")
+        self.context_label.setWordWrap(True)
+        self.context_label.hide()
+        panel.body.addWidget(self.context_label)
+        self.latency = QLabel("Última resposta: —", objectName="muted")
+        panel.body.addWidget(self.latency)
+        return panel
+
+    def _build_conversation(self) -> QVBoxLayout:
+        layout = QVBoxLayout()
+        layout.setSpacing(10)
+        layout.addWidget(QLabel("I.S.A.B.E.L.L.A.", objectName="brand"))
         self.history = QListWidget()
         self.history.setSpacing(4)
+        self.history.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.history.viewport().installEventFilter(self)
-        splitter.addWidget(self.history)
-        side = QFrame(objectName="panel")
-        side.setMinimumWidth(180)
-        side.setMaximumWidth(260)
-        side_layout = QVBoxLayout(side)
-        side_layout.addWidget(QLabel("SISTEMAS", objectName="muted"))
-        for name in SUBSYSTEMS:
-            row = QHBoxLayout()
-            row.addWidget(QLabel(name))
-            label = QLabel("OFFLINE")
-            label.setAlignment(Qt.AlignmentFlag.AlignRight)
-            self._repolish(label, "error")
-            self._statuses[name] = label
-            row.addWidget(label)
-            side_layout.addLayout(row)
-        side_layout.addStretch()
-        self.active_app = QLabel("App ativo: —", objectName="muted")
-        self.current_project = QLabel("Projeto: —", objectName="muted")
-        self.active_app.setWordWrap(True)
-        self.current_project.setWordWrap(True)
-        side_layout.addWidget(self.active_app)
-        side_layout.addWidget(self.current_project)
-        self.latency = QLabel("Latência: —", objectName="muted")
-        side_layout.addWidget(self.latency)
-        splitter.addWidget(side)
-        splitter.setStretchFactor(0, 1)
-        splitter.setSizes([850, 220])
-        layout.addWidget(splitter, 1)
-
-        footer = QFrame(objectName="panel")
-        footer_layout = QHBoxLayout(footer)
+        layout.addWidget(self.history, 1)
+        footer = Panel()
         self.input = CommandInput()
-        self.input.setPlaceholderText("Digite um pedido… (Shift+Enter para nova linha)")
-        self.input.setMaximumHeight(90)
-        footer_layout.addWidget(self.input, 1)
+        self.input.setPlaceholderText("Escreva um pedido. Shift+Enter pula a linha.")
+        self.input.setAccessibleName("Pedido")
+        self.input.setFixedHeight(62)
+        footer.body.addWidget(self.input)
+        row = QHBoxLayout()
         self.mic = QPushButton("Microfone")
         self.mic.setCheckable(True)
         self.mic.setChecked(True)
         self.stop = QPushButton("Parar voz")
         self.send = QPushButton("Enviar", objectName="send")
-        footer_layout.addWidget(self.mic)
-        footer_layout.addWidget(self.stop)
-        footer_layout.addWidget(self.send)
+        row.addWidget(self.mic)
+        row.addWidget(self.stop)
+        row.addStretch()
+        row.addWidget(self.send)
+        footer.body.addLayout(row)
         layout.addWidget(footer)
-        self.setCentralWidget(root)
+        return layout
 
     def _connect(self) -> None:
         self.send.clicked.connect(self._submit)
         self.input.submitted.connect(self._submit)
         self.mic.toggled.connect(self.controller.toggle_microphone)
         self.stop.clicked.connect(self.controller.stop_speech)
+        self.volume.requested.connect(lambda value: self.controller.set_level("volume", value))
+        self.brightness.requested.connect(lambda value: self.controller.set_level("brightness", value))
+        self.monitors.requested.connect(self._choose_monitor)
+        self.gesture_button.clicked.connect(self._toggle_gestures)
+        self.preview_button.toggled.connect(self._toggle_preview)
+        self.telemetry.changed.connect(self._show_levels)
         self.controller.message_added.connect(self.add_message)
         self.controller.state_changed.connect(self.set_state)
         self.controller.subsystem_changed.connect(self.set_subsystem)
         self.controller.busy_changed.connect(self.set_busy)
         self.controller.confirmation_required.connect(self.confirm_action)
-        self.controller.backend_latency.connect(lambda value: self.latency.setText(f"Latência: {value:.0f} ms"))
+        self.controller.backend_latency.connect(lambda value: self.latency.setText(f"Última resposta: {value / 1000:.1f} s".replace(".", ",")))
         self.controller.context_changed.connect(self.set_context)
         self.controller.confirmation_resolved.connect(self._close_confirmation)
         self.controller.microphone_changed.connect(self._show_microphone)
         self.controller.diagnostics_received.connect(self.show_diagnostics)
+        self.controller.camera_changed.connect(self._show_camera_usage)
+        self.controller.gestures_changed.connect(self._show_gestures)
+        self.controller.skill_finished.connect(self._skill_finished)
+        if self.gestures:
+            self.gestures.add_listener(self._receive_hands)
+
+    # Levels and monitors -------------------------------------------------------
+
+    def _show_levels(self, levels) -> None:
+        self.volume.show_level(levels.volume, "Sem saída de som" if levels.volume is None else f"{levels.device}{' · no mudo' if levels.muted else ''}".strip(" ·"))
+        level = levels.controlled_brightness
+        self.brightness.show_level(level, "" if level is not None else "Os monitores não aceitaram o controle" if levels.monitors else "Nenhum monitor controlável")
+        self.monitors.show_monitors(levels.monitors, levels.brightness, levels.selection)
+
+    def _choose_monitor(self, number: int) -> None:
+        self._show_levels(self.telemetry.levels)  # The button follows the real choice, not the click.
+        self.controller.set_level("monitor", number)
+
+    def _skill_finished(self, event: dict) -> None:
+        skill, success = event["skill_id"], event["success"]
+        if success:
+            self.telemetry.skill_finished(skill, event["data"], str(event["timestamp"]))
+        source = event.get("source")
+        if source in {"gesture", "hud"}:
+            if skill in {"system.get_volume", "display.status"}:
+                return  # Only a reading made before an adjustment.
+        key = (source, skill, success)
+        moment = datetime.now().strftime("%H:%M")
+        text = f"{moment}  {'' if success else 'Não deu certo: '}{event['message']}"
+        if source in {"gesture", "hud"} and key == self._last_activity and self.activity.count():
+            self.activity.item(0).setText(text)  # One adjustment is one line, not dozens.
+        else:
+            self.activity.insertItem(0, text)
+            while self.activity.count() > ACTIVITY_LIMIT:
+                self.activity.takeItem(self.activity.count() - 1)
+        self._last_activity = key
+
+    # Camera and gestures ---------------------------------------------------------
+
+    def _toggle_gestures(self, enabled: bool) -> None:
+        self.gesture_button.setEnabled(False)
+        self.gesture_button.setText("Preparando…" if enabled else "Desligando…")
+        self.controller.set_gestures_enabled(enabled)
+
+    def _show_gestures(self, state: dict) -> None:
+        self.gesture_button.setEnabled(True)
+        self.gesture_button.setText("Gestos")
+        self.gesture_button.setChecked(state["enabled"])
+        self._hands = ([], [])
+        self._show_hands(state.get("error"))
+
+    def _toggle_preview(self, enabled: bool) -> None:
+        if enabled:
+            self.stream.subscribe("visualização", lambda _frame: None)
+        elif self.stream:
+            self.stream.unsubscribe("visualização")
+
+    def _show_camera_usage(self, usage: dict) -> None:
+        active = bool(usage["consumers"])
+        self.camera_label.setText("● em uso" if active else "desligada")
+        self.camera_label.setToolTip(f"Em uso por: {', '.join(usage['consumers'])}" if active else "")
+        repolish(self.camera_label, "error" if active or usage.get("error") else "off")
+        self.camera.message = usage.get("error") or "Câmera desligada"
+        if "visualização" not in usage["consumers"] and self.preview_button.isChecked():
+            self.preview_button.setChecked(False)
+        if active and self.isVisible():
+            self._camera_timer.start()
+        elif not active:
+            self._camera_timer.stop()
+            self.camera.show_frame(None)
+
+    def _receive_hands(self, hands: list, views: list) -> None:
+        self._hands = (hands, views)  # Written by the gesture thread, drawn by the timer.
+
+    def _show_camera_frame(self) -> None:
+        frame = self.stream.latest() if self.stream else None
+        self.camera.hands, self.camera.views = self._hands
+        if frame is not None:
+            self.camera.show_frame(frame.image)
+        self._show_hands()
+
+    def _show_hands(self, error: str | None = None) -> None:
+        if error:
+            text = error
+        elif not (self.gestures and self.gestures.enabled):
+            text = "Ligue os gestos para controlar volume e brilho com as mãos."
+        else:
+            seen = {view.side: describe_hand(view) for view in self._hands[1]}
+            text = f"Direita: {seen.get('right', 'não vista')}\nEsquerda: {seen.get('left', 'não vista')}"
+        if text != self.hands_label.text():
+            self.hands_label.setText(text)
+
+    # Conversation ------------------------------------------------------------------
 
     def _submit(self) -> None:
         text = self.input.toPlainText().strip()
@@ -199,15 +367,20 @@ class IsabellaHUD(QMainWindow):
         return super().eventFilter(watched, event)
 
     def set_state(self, state: str) -> None:
-        self.state_label.setText(state)
-        self._repolish(self.state_label, "error" if state == "ERROR" else "ok" if state == "IDLE" else "busy")
+        name, color = STATE.get(state, (state.capitalize(), STATE["IDLE"][1]))
+        self.state_label.setText(name)
+        self.state_label.setStyleSheet(f"color:{color}")
+        self.orb.set_state(state)
 
     def set_subsystem(self, name: str, status: str) -> None:
-        label = self._statuses.get(name)
-        if label:
-            label.setText(status)
-            kind = "ok" if status in {"ONLINE", "READY"} or status.endswith(" ONLINE") else "busy" if status in {"LOADING", "BUSY", "DEGRADED"} else "error"
-            self._repolish(label, kind)
+        self.systems.set_status(name, status)
+        if name == "CLAUDE":
+            self._show_claude(status)
+
+    def _show_claude(self, status: str) -> None:
+        text = {"ONLINE": "Claude conectado", "LOADING": "Conectando ao Claude", "DEGRADED": "Claude indisponível, usando o modelo local"}
+        self.claude_label.setText(text.get(status, "Claude desconectado"))
+        repolish(self.claude_label, status_kind(status))
 
     def set_busy(self, busy: bool) -> None:
         self.send.setDisabled(busy)
@@ -216,10 +389,15 @@ class IsabellaHUD(QMainWindow):
             self.input.setFocus()
 
     def set_context(self, snapshot) -> None:
-        application = snapshot.active_application if snapshot.active_application != "unavailable" else "—"
-        self.active_app.setText(f"App ativo: {application}")
-        self.current_project.setText(f"Projeto: {snapshot.current_project or '—'}")
-        self.mode_label.setText(f"Modo: {getattr(snapshot, 'current_mode', 'NORMAL')}")
+        details = []
+        if snapshot.active_application not in {None, "", "unavailable"}:
+            details.append(f"Em foco: {snapshot.active_application}")
+        if snapshot.current_project:
+            details.append(f"Projeto: {snapshot.current_project}")
+        self.context_label.setText("\n".join(details))
+        self.context_label.setVisible(bool(details))
+        mode = str(getattr(snapshot, "current_mode", "NORMAL"))
+        self.mode_label.setText(f"Modo {MODE_NAMES.get(mode, mode.capitalize())}")
 
     def confirm_action(self, request) -> None:
         labels = {
@@ -276,11 +454,18 @@ class IsabellaHUD(QMainWindow):
         self._diagnostics_dialog.setStandardButtons(QMessageBox.StandardButton.Close)
         self._diagnostics_dialog.show()
 
-    @staticmethod
-    def _repolish(label: QLabel, kind: str) -> None:
-        label.setProperty("kind", kind)
-        label.style().unpolish(label)
-        label.style().polish(label)
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.telemetry.start()
+        if self.stream and self.stream.active:
+            self._camera_timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        # A hidden window must not keep the camera open nor spend processing.
+        self.telemetry.pause()
+        self._camera_timer.stop()
+        self.preview_button.setChecked(False)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self.background:
@@ -288,8 +473,14 @@ class IsabellaHUD(QMainWindow):
             self.hide()
             self.background()
             return
+        self.release()
         self.controller.shutdown()
         event.accept()
+
+    def release(self) -> None:
+        self.telemetry.stop()
+        if self.gestures:
+            self.gestures.remove_listener(self._receive_hands)
 
 
 def run_gui() -> int:

@@ -17,11 +17,17 @@ Para manter a experiência anterior no terminal:
 - **Enter** envia o texto; **Shift+Enter** cria uma nova linha.
 - **Microfone** ativa ou pausa a captura de voz.
 - **Parar voz** interrompe imediatamente a fala da Isabella.
-- O cabeçalho mostra o estado atual: `IDLE`, `LISTENING`, `TRANSCRIBING`,
-  `THINKING`, `PLANNING`, `EXECUTING`, `SPEAKING` ou `ERROR`.
-- O painel lateral apresenta a saúde do núcleo, LLM, entrada e saída de voz,
-  Skills e planejador. `DEGRADED` significa que a interface segue utilizável,
-  mas aquele serviço está indisponível.
+- **Esfera:** mostra o que ela está fazendo (pronta, ouvindo, pensando, executando, falando) e se o Claude está conectado.
+- **Som e brilho:** mostra os valores reais e aceita arrastar. Os botões escolhem o monitor controlado, junto com a voz e os gestos.
+- **Câmera e gestos:** liga os gestos ou só a imagem. O aviso vermelho aparece sempre que a webcam está em uso. A imagem é espelhada, como um espelho.
+- **Últimas ações:** o que foi executado, inclusive o que não deu certo. Um ajuste contínuo ocupa uma linha só.
+- **Sistemas:** `limitado` significa que o serviço funciona em parte.
+
+Em janelas estreitas, a coluna da direita passa para baixo da esquerda.
+
+## Desempenho
+
+Parada, a janela não anima nada. A esfera só se move enquanto ela ouve, trabalha ou fala. Com a janela escondida, param o vídeo, as leituras de volume e a animação, e a câmera só continua ligada se os gestos estiverem ligados.
 
 Processamento do cérebro, verificações e ações rodam fora da thread da janela.
 Os resultados retornam por sinais Qt, preservando a responsividade. A conversa
@@ -36,7 +42,10 @@ O início automático grava uma entrada em `HKEY_CURRENT_USER\Software\Microsoft
 
 ## Estrutura
 
-- `hud.py`: janela, componentes e estilo visual centralizado.
+- `hud.py`: janela e ligação entre as partes.
+- `widgets.py`: esfera, controles, câmera e tabela de sistemas.
+- `theme.py`: cores, nomes em português e estilo.
+- `telemetry.py`: volume, brilho e monitores em tempo real.
 - `controller.py`: ponte por sinais entre apresentação e serviços.
 - `workers.py`: tarefas sequenciais no `QThreadPool`.
 - `models.py`: estados e mensagens independentes dos widgets.
