@@ -203,6 +203,9 @@ class WebSocketNodeServer:
                     await self._close_node(identity.node_id, "replaced by a new connection", keep=connection.connection_id)
                 else:
                     pairing = hello.payload.get("pairing")
+                    if not pairing and any(item.node_id == identity.node_id for item in self.device_security.pending()):
+                        # The phone is only checking whether its owner already approved it.
+                        raise ProtocolValidationError("PAIRING_PENDING", "Waiting for approval on the computer")
                     if not pairing or not self.device_security.pairing_open:
                         raise PermissionError("Unknown Node may only request pairing while pairing mode is open")
                     request = self.device_security.request_pairing(identity.node_id, str(pairing.get("public_identity", "")), tuple(pairing.get("permissions", ())))

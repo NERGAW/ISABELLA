@@ -172,6 +172,15 @@ def test_pairing_shows_the_permissions_and_locks_the_computer_at_once(home):
     assert [item["action"] for item in home.audit.recent()][:2] == ["command", "connected"]
 
 
+def test_phone_waits_for_the_approval_without_being_blocked(home):
+    phone = Phone(home, "mobile.x")
+    home.devices.start_pairing()
+    code = phone.request_pairing()
+    for _ in range(8): assert phone.connect()["payload"]["code"] == "PAIRING_PENDING"
+    home.access.approve(home.devices.pending()[0].pairing_id, code, ALL)
+    assert phone.connect()["type"] == "WELCOME"
+
+
 def test_wrong_code_does_not_pair(home):
     phone = Phone(home, "mobile.x")
     home.devices.start_pairing()

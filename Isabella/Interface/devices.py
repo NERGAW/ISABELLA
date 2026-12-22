@@ -177,7 +177,7 @@ class SecurityWindow(QDialog):
             except PermissionError as error:
                 QMessageBox.warning(self, "Pareamento", str(error))
                 return
-            QMessageBox.information(self, "Pareamento", f"{name} foi pareado. No app, toque em Conectar.")
+            QMessageBox.information(self, "Pareamento", f"{name} foi pareado. O app conecta sozinho em alguns segundos.")
             self.refresh()
 
         approve.clicked.connect(accept)
