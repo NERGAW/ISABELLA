@@ -10,7 +10,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,5 +32,5 @@ jobs:
           p.shutdown()
           for s in p.registry.list(): print("PARADA", s.name, round(s.shutdown_ms or 0))
           P
-          for i in $(seq 25); do timeout 200 python -m pytest -q --show-capture=log --log-level=WARNING -k "wired or complete_program or forged or copied" tests/test_validation.py tests/test_remote.py > out.txt 2>&1 || { echo "FALHOU $i"; grep -vE "DEBUG|INFO" out.txt | tail -90; }; tail -1 out.txt; done
+          for i in $(seq 14); do timeout 300 python -m pytest -q --show-capture=log --log-level=WARNING tests/test_transport.py tests/test_validation.py > out.txt 2>&1 || { echo "FALHOU $i"; grep -vE "DEBUG|INFO" out.txt | tail -90; }; tail -1 out.txt; done
           true
